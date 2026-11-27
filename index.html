@@ -2485,9 +2485,12 @@ async function loadBuyerKelilingProducts(penjualId){
       if(!p)return "";
       const price=Number(row.harga_jual||p.price||0);
       return `<div class="panel" style="margin-bottom:10px">
-        <b>${p.emoji||"🥬"} ${p.name}</b>
+        ${p.foto
+          ? `<img src="${p.foto}" alt="${p.name}" loading="lazy" decoding="async" style="width:100%;height:150px;object-fit:cover;border-radius:12px;margin-bottom:8px">`
+          : `<div class="emoji" style="font-size:48px;text-align:center;padding:12px">${p.emoji||"🥬"}</div>`}
+        <h3 style="margin:4px 0 8px">${p.name}</h3>
         <p>Stok tersedia: ${row.stok} ${p.unit||"unit"}</p>
-        <b>${rp(price)}</b>
+        <b style="font-size:18px">${rp(price)}</b>
         <button class="btn green full" style="margin-top:8px" onclick="addBuyerKelilingCart('${p.id}',${Number(row.stok)},${price},'${penjualId}','${String(sellerName).replace(/'/g,"&#39;")}','${String(p.name).replace(/'/g,"&#39;")}','${p.unit||"unit"}','${p.emoji||"🥬"}')">+ Masukkan ke Keranjang</button>
       </div>`;
     }).filter(Boolean).join("")||"<p>Data produk tidak ditemukan.</p>";
