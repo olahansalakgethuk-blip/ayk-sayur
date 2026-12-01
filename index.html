@@ -618,13 +618,15 @@ async function finishBuyerKelilingOrder(){
       const {data,error}=await sb.from("stok_penjual_keliling").select("stok,harga_jual").eq("penjual_id",sellerId).eq("produk_id",item.id).maybeSingle();
       if(error)throw error;
       if(!data||Number(data.stok)<item.qty)throw new Error("Stok "+item.name+" sudah berubah. Silakan muat ulang daftar barang.");
-      checks.push({item,data});
+      const currentPrice=data.harga_jual==null?Number(item.price||0):Number(data.harga_jual);
+      if(!Number.isFinite(currentPrice)||currentPrice<=0)throw new Error("Harga jual "+item.name+" belum diatur oleh penjual.");
+      checks.push({item,data,price:currentPrice});
     }
     const {data:sellerData,error:sellerError}=await sb.from("penjual_keliling").select("cabang_id").eq("id",sellerId).single();
     if(sellerError)throw sellerError;
     const sumberCabang=sellerData?.cabang_id||"pusat";
-    const subtotal=items.reduce((a,x)=>a+x.qty*x.price,0),orderId="AYK-KL-"+Date.now().toString().slice(-8);
-    const orderItems=items.map(x=>({id:x.id,name:x.name,qty:x.qty,price:x.price,cost:0,type:"keliling"}));
+    const subtotal=checks.reduce((a,row)=>a+row.item.qty*row.price,0),orderId="AYK-KL-"+Date.now().toString().slice(-8);
+    const orderItems=checks.map(row=>({id:row.item.id,name:row.item.name,qty:row.item.qty,price:row.price,cost:0,type:"keliling"}));
     const {error:insertError}=await sb.from("pesanan").insert({
       id:orderId,nama_pelanggan:name,whatsapp:phone,alamat:address,latitude:buyerKelilingLatitude,longitude:buyerKelilingLongitude,
       subtotal,ongkir:0,zona:"penjual_keliling",total:subtotal,profit:0,metode_pembayaran:"Atur dengan penjual",
@@ -899,8 +901,8 @@ placeholder="Harga jual keliling">
               Number(
                 (window.kelilingStockData||[]).find(
                   x=>String(x.produk_id)===String(p.id)
-                )?.harga_jual || p.price || 0
-              ) - Number(p.price||0)
+                )?.harga_jual ?? p.price ?? 0
+              ) - Number(p.cost ?? p.baseCost ?? 0)
             )
           )}
         </b>
@@ -921,6 +923,15 @@ placeholder="Harga jual keliling">
     </button>
   `;
 
+}
+async function updateKelilingProfit(productId){
+  const product=products.find(p=>String(p.id)===String(productId));
+  const priceInput=document.getElementById("kelilingPrice_"+productId);
+  const profitBox=document.getElementById("kelilingProfit_"+productId);
+  if(!product||!priceInput||!profitBox)return;
+  const price=Number(priceInput.value);
+  const cost=Number(product.cost??product.baseCost??0);
+  profitBox.textContent=rp((Number.isFinite(price)?price:0)-cost);
 }
 async function saveKelilingStock(){
 
@@ -1226,7 +1237,7 @@ async function kelilingTransactions(){
     );
 
   const hargaJual =
-    Number(stockData?.harga_jual)||Number(p.price)||0;
+    stockData?.harga_jual==null?Number(p.price||0):Number(stockData.harga_jual);
 
   return `
     <option value="${p.id}">
@@ -1674,7 +1685,7 @@ async function saveKelilingTransaction(){
     }
 
     const stokTersedia=Number(stockData.stok)||0;
-    const harga=Number(stockData.harga_jual)||0;
+    const harga=stockData.harga_jual==null?Number(product.price||0):Number(stockData.harga_jual);
 
     if(harga<=0){
       toast("Harga jual keliling belum diatur");
@@ -2483,7 +2494,7 @@ async function loadBuyerKelilingProducts(penjualId){
     box.innerHTML=stok.map(row=>{
       const p=products.find(x=>String(x.id)===String(row.produk_id));
       if(!p)return "";
-      const price=Number(row.harga_jual||p.price||0);
+      const price=row.harga_jual==null?Number(p.price||0):Number(row.harga_jual);
       return `<div class="panel" style="margin-bottom:10px">
         ${p.foto
           ? `<img src="${p.foto}" alt="${p.name}" loading="lazy" decoding="async" style="width:100%;height:150px;object-fit:cover;border-radius:12px;margin-bottom:8px">`
