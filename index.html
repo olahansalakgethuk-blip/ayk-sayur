@@ -615,37 +615,31 @@ async function finishBuyerKelilingOrder(){
  if(!name||!phone||!address)return toast("Lengkapi nama, WhatsApp, dan alamat");
  if(!sbReady)return toast("Koneksi database belum tersedia. Pesanan belum dikirim.");
  if(!Number.isFinite(Number(buyerKelilingLatitude))||!Number.isFinite(Number(buyerKelilingLongitude)))return toast("Lokasi GPS belum berhasil diambil. Ambil titik lokasi terlebih dahulu.");
- const sellerId=buyerKelilingCartSellerId,items=Object.values(buyerKelilingCart);if(!sellerId||!items.length)return toast("Pilih penjual dan barang terlebih dahulu");
+ const sellerId=buyerKelilingCartSellerId,items=Object.values(buyerKelilingCart);
+ if(!sellerId||!items.length)return toast("Pilih penjual dan barang terlebih dahulu");
  if(btn){btn.disabled=true;btn.textContent="⏳ Mengirim pesanan...";}
- const reserved=[];
  try{
-  const checks=[];
-  for(const item of items){
-   const {data,error}=await sb.from("stok_penjual_keliling").select("stok,harga_jual").eq("penjual_id",sellerId).eq("produk_id",item.id).maybeSingle();if(error)throw error;
-   if(!data||!Number.isFinite(Number(data.stok))||Number(data.stok)<item.qty)throw new Error("Stok "+item.name+" sudah berubah atau tidak mencukupi.");
-   const price=data.harga_jual==null?Number(item.price||0):Number(data.harga_jual);if(!Number.isFinite(price)||price<=0)throw new Error("Harga jual "+item.name+" belum diatur.");
-   const product=products.find(p=>String(p.id)===String(item.id)),cost=Number(product?.baseCost??product?.cost??0);
-   checks.push({item,data,price,cost:Number.isFinite(cost)?cost:0});
-  }
-  const {data:sellerData,error:sellerError}=await sb.from("penjual_keliling").select("cabang_id").eq("id",sellerId).single();if(sellerError)throw sellerError;
-  const sumberCabang=sellerData?.cabang_id||"pusat",subtotal=checks.reduce((a,x)=>a+x.item.qty*x.price,0),profit=checks.reduce((a,x)=>a+(x.price-x.cost)*x.item.qty,0);
-  const orderId="AYK-KL-"+Date.now()+"-"+Math.floor(Math.random()*10000).toString().padStart(4,"0");
-  const orderItems=checks.map(x=>({id:x.item.id,name:x.item.name,qty:x.item.qty,price:x.price,cost:x.cost,type:"keliling"}));
-  // Stock compare-and-set prevents two simultaneous checkouts taking the same stock.
-  for(const x of checks){
-   const oldStock=Number(x.data.stok),newStock=oldStock-x.item.qty;
-   const {data:updated,error:updateError}=await sb.from("stok_penjual_keliling").update({stok:newStock}).eq("penjual_id",sellerId).eq("produk_id",x.item.id).eq("stok",oldStock).select("stok").maybeSingle();
-   if(updateError)throw updateError;if(!updated)throw new Error("Stok "+x.item.name+" berubah saat checkout. Coba lagi.");
-   reserved.push({id:x.item.id,oldStock,newStock});
-  }
-  const {error:insertError}=await sb.from("pesanan").insert({id:orderId,nama_pelanggan:name,whatsapp:phone,alamat:address,latitude:Number(buyerKelilingLatitude),longitude:Number(buyerKelilingLongitude),subtotal,ongkir:0,zona:"penjual_keliling",total:subtotal,profit,metode_pembayaran:"Atur dengan penjual",status:"Menunggu diproses",status_kurir:"menunggu_kurir",kurir_id:null,kurir_nama:"",bukti_pembayaran:"",items:orderItems,cabang_id:sumberCabang,cabang_nama:branchName(sumberCabang),penjual_keliling_id:sellerId});
-  if(insertError)throw insertError;
-  buyerKelilingCart={};buyerKelilingCartSellerId=null;buyerKelilingCartSellerName="";buyerKelilingLatitude=null;buyerKelilingLongitude=null;document.getElementById("buyerKelilingCheckout")?.remove();renderBuyerKelilingCart();toast("Pesanan berhasil dikirim. Stok sudah dipesan.");
+  const response=await fetch("/api/keliling-checkout",{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({
+    sellerId:Number(sellerId),name,phone,address,
+    latitude:Number(buyerKelilingLatitude),longitude:Number(buyerKelilingLongitude),
+    branchName:branchName(kelilingSellers.find(k=>String(k.id)===String(sellerId))?.cabang_id||"pusat"),
+    items:items.map(x=>({id:Number(x.id),qty:Number(x.qty)}))
+   })
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.ok)throw new Error(result.error||"Server gagal menyimpan pesanan.");
+  buyerKelilingCart={};buyerKelilingCartSellerId=null;buyerKelilingCartSellerName="";
+  buyerKelilingLatitude=null;buyerKelilingLongitude=null;
+  document.getElementById("buyerKelilingCheckout")?.remove();
+  renderBuyerKelilingCart();toast("Pesanan berhasil dikirim. Stok sudah dipesan.");
  }catch(e){
   console.error("Checkout penjual keliling:",e);
-  for(const x of reserved.reverse()){const {error}=await sb.from("stok_penjual_keliling").update({stok:x.oldStock}).eq("penjual_id",sellerId).eq("produk_id",x.id).eq("stok",x.newStock);if(error)console.error("Stok gagal rollback; cek admin",x.id,error);}
   toast("Pesanan gagal: "+e.message);
- }finally{if(btn&&document.body.contains(btn)){btn.disabled=false;btn.textContent="Kirim Pesanan";}}
+ }finally{
+  if(btn&&document.body.contains(btn)){btn.disabled=false;btn.textContent="Kirim Pesanan";}
+ }
 }
 async function setKelilingOrderStatus(orderId,status){
  if(!sbReady)return toast("Koneksi database belum tersedia");
