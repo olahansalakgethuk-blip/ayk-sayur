@@ -64,6 +64,7 @@ let currentCourierName="";
   
 let currentKelilingSellerId=null;
 let currentKelilingSellerName="";
+let currentKelilingToken=null;
 let buyerKelilingCart={};
 let buyerKelilingCartSellerId=null;
 let buyerKelilingCartSellerName="";
@@ -952,271 +953,105 @@ async function updateKelilingProfit(productId){
 }
 async function saveKelilingStock(){
 
-  if(!currentKelilingSellerId){
-    toast("Penjual keliling belum login");
+  if(!currentKelilingSellerId||!currentKelilingToken){
+    toast("Sesi penjual tidak ditemukan. Silakan login kembali.");
     return;
   }
 
   try{
-
     const stokData=[];
-
     products.forEach(p=>{
-
-      const stockInput=document.getElementById(
-        "kelilingStock_"+p.id
-      );
-
-      const priceInput=document.getElementById(
-        "kelilingPrice_"+p.id
-      );
-
-      if(!stockInput || !priceInput)return;
-
-      const stok=Number(stockInput.value);
-      const hargaJual=Number(priceInput.value);
-      if(!Number.isFinite(stok)||stok<0){
-        throw new Error("Stok "+p.name+" tidak boleh kosong atau negatif");
-      }
-      if(!Number.isFinite(hargaJual)||hargaJual<0){
-        throw new Error("Harga jual "+p.name+" tidak valid");
-      }
-      if(stok>0&&hargaJual<=0){
-        throw new Error("Isi harga jual lebih dari Rp0 untuk stok "+p.name);
-      }
-
-      stokData.push({
-        penjual_id:currentKelilingSellerId,
-        produk_id:p.id,
-        stok:stok,
-        harga_jual:hargaJual
-      });
-
+      const stockInput=document.getElementById("kelilingStock_"+p.id);
+      const priceInput=document.getElementById("kelilingPrice_"+p.id);
+      if(!stockInput||!priceInput)return;
+      const stok=Number(stockInput.value),hargaJual=Number(priceInput.value);
+      if(!Number.isFinite(stok)||stok<0)throw new Error("Stok "+p.name+" tidak boleh kosong atau negatif");
+      if(!Number.isFinite(hargaJual)||hargaJual<0)throw new Error("Harga jual "+p.name+" tidak valid");
+      if(stok>0&&hargaJual<=0)throw new Error("Isi harga jual lebih dari Rp0 untuk stok "+p.name);
+      stokData.push({produk_id:p.id,stok,harga_jual:hargaJual});
     });
-
     if(sbReady){
-
-      const {error}=await sb
-        .from("stok_penjual_keliling")
-        .upsert(
-          stokData,
-          {
-            onConflict:"penjual_id,produk_id"
-          }
-        );
-
-      if(error)throw error;
-
+      const response=await fetch("/api/keliling-actions",{
+        method:"POST",
+        headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentKelilingToken},
+        body:JSON.stringify({action:"save-stock",items:stokData})
+      });
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok||!result.ok)throw new Error(result.error||"Gagal menyimpan stok.");
     }else{
-
-      localStorage.setItem(
-        "aykKelilingStock_"+currentKelilingSellerId,
-        JSON.stringify(stokData)
-      );
-
+      localStorage.setItem("aykKelilingStock_"+currentKelilingSellerId,JSON.stringify(stokData.map(x=>({...x,penjual_id:currentKelilingSellerId}))));
     }
-
     toast("Stok & harga jual berhasil disimpan");
-
   }catch(e){
-
-    toast(
-      "Gagal menyimpan stok & harga: "
-      +e.message
-    );
-
+    toast("Gagal menyimpan stok & harga: "+e.message);
   }
 }
 function stopLokasiKeliling(){
-  if(kelilingGeoWatchId!==null && navigator.geolocation){
-    navigator.geolocation.clearWatch(kelilingGeoWatchId);
-  }
+  if(kelilingGeoWatchId!==null&&navigator.geolocation)navigator.geolocation.clearWatch(kelilingGeoWatchId);
   kelilingGeoWatchId=null;
   const sellerId=kelilingGeoSellerId;
   kelilingGeoSellerId=null;
-  if(sellerId && sbReady){
-    sb.from("lokasi_penjual_keliling").update({aktif:false,updated_at:new Date().toISOString()}).eq("penjual_id",sellerId)
-      .then(({error})=>{if(error)console.warn("Gagal menandai penjual offline:",error);});
+  if(sellerId&&sbReady&&currentKelilingToken){
+    fetch("/api/keliling-actions",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentKelilingToken},
+      body:JSON.stringify({action:"offline"})
+    }).then(async r=>{if(!r.ok)console.warn("Gagal menandai penjual offline",await r.text());})
+      .catch(e=>console.warn("Gagal menandai penjual offline",e));
   }
-}
-function mulaiLokasiKeliling(){
-
-  if(kelilingGeoWatchId!==null && navigator.geolocation){
+}function mulaiLokasiKeliling(){
+  if(kelilingGeoWatchId!==null&&navigator.geolocation){
     navigator.geolocation.clearWatch(kelilingGeoWatchId);
     kelilingGeoWatchId=null;
   }
   kelilingGeoSellerId=currentKelilingSellerId;
-  if(!currentKelilingSellerId){
-    return;
-  }
-
-  if(!navigator.geolocation){
-    toast("GPS tidak tersedia di perangkat ini");
-    return;
-  }
-
-  console.log("GPS AYK2 mulai dijalankan");
+  if(!currentKelilingSellerId||!currentKelilingToken)return;
+  if(!navigator.geolocation){toast("GPS tidak tersedia di perangkat ini");return;}
 
   let lokasiTerakhir=null;
+  let simpanSedangBerjalan=false;
 
   async function simpanLokasi(pos){
+    if(simpanSedangBerjalan)return;
+    const latitude=pos.coords.latitude,longitude=pos.coords.longitude;
+    if(!Number.isFinite(latitude)||!Number.isFinite(longitude))return;
 
-    const latitude=pos.coords.latitude;
-    const longitude=pos.coords.longitude;
-    const akurasi=pos.coords.accuracy;
-
-    console.log(
-      "GPS baru:",
-      latitude,
-      longitude,
-      "akurasi:",
-      akurasi
-    );
-
-    try{
-
-      /* SIMPAN POSISI TERBARU */
-      const {error:upsertError}=await sb
-        .from("lokasi_penjual_keliling")
-        .upsert({
-          penjual_id:currentKelilingSellerId,
-          latitude:latitude,
-          longitude:longitude,
-          aktif:true,
-          updated_at:new Date().toISOString()
-        },{
-          onConflict:"penjual_id"
-        });
-
-      if(upsertError){
-        console.error(
-          "Gagal menyimpan lokasi terbaru:",
-          upsertError
-        );
-        return;
-      }
-
-      /* SIMPAN RIWAYAT JIKA BERGERAK */
-      if(!lokasiTerakhir){
-
-        lokasiTerakhir={
-          latitude:latitude,
-          longitude:longitude
-        };
-
-        await sb
-          .from("riwayat_lokasi_penjual_keliling")
-          .insert({
-            penjual_id:currentKelilingSellerId,
-            latitude:latitude,
-            longitude:longitude
-          });
-
-        console.log("Titik GPS pertama disimpan");
-
-        return;
-      }
-
-      /* HITUNG PERGERAKAN */
+    let history=false;
+    if(!lokasiTerakhir){
+      history=true;
+    }else{
       const jarakLat=(latitude-lokasiTerakhir.latitude)*111320;
-      const jarakLng=
-        (longitude-lokasiTerakhir.longitude)*
-        111320*
-        Math.cos(latitude*Math.PI/180);
-
-      const jarak=Math.sqrt(
-        jarakLat*jarakLat+
-        jarakLng*jarakLng
-      );
-
-      console.log(
-        "Pergerakan:",
-        Math.round(jarak),
-        "meter"
-      );
-
-      /* SIMPAN RIWAYAT JIKA BERGERAK MINIMAL 10 METER */
-      if(jarak>=10){
-
-        const {error:historyError}=await sb
-          .from("riwayat_lokasi_penjual_keliling")
-          .insert({
-            penjual_id:currentKelilingSellerId,
-            latitude:latitude,
-            longitude:longitude
-          });
-
-        if(historyError){
-
-          console.error(
-            "Gagal menyimpan riwayat GPS:",
-            historyError
-          );
-
-        }else{
-
-          console.log(
-            "Riwayat GPS disimpan:",
-            latitude,
-            longitude
-          );
-
-          lokasiTerakhir={
-            latitude:latitude,
-            longitude:longitude
-          };
-
-        }
-
-      }
-
-    }catch(e){
-
-      console.error(
-        "GPS error:",
-        e
-      );
-
+      const jarakLng=(longitude-lokasiTerakhir.longitude)*111320*Math.cos(latitude*Math.PI/180);
+      history=Math.sqrt(jarakLat*jarakLat+jarakLng*jarakLng)>=10;
     }
 
+    simpanSedangBerjalan=true;
+    try{
+      const response=await fetch("/api/keliling-actions",{
+        method:"POST",
+        headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentKelilingToken},
+        body:JSON.stringify({action:"location",latitude,longitude,history})
+      });
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok||!result.ok)throw new Error(result.error||"Gagal menyimpan lokasi GPS");
+      if(history)lokasiTerakhir={latitude,longitude};
+    }catch(e){
+      console.error("GPS AYK:",e);
+    }finally{
+      simpanSedangBerjalan=false;
+    }
   }
 
   navigator.geolocation.getCurrentPosition(
     simpanLokasi,
-    function(error){
-
-      console.error(
-        "GPS awal gagal:",
-        error
-      );
-
-      toast("GPS belum mendapatkan lokasi");
-
-    },
-    {
-      enableHighAccuracy:true,
-      maximumAge:0,
-      timeout:20000
-    }
+    e=>{console.error("GPS awal gagal:",e);toast("GPS belum mendapatkan lokasi");},
+    {enableHighAccuracy:true,maximumAge:0,timeout:20000}
   );
-
   kelilingGeoWatchId=navigator.geolocation.watchPosition(
     simpanLokasi,
-    function(error){
-
-      console.error(
-        "GPS pemantauan gagal:",
-        error
-      );
-
-    },
-    {
-      enableHighAccuracy:true,
-      maximumAge:0,
-      timeout:20000
-    }
+    e=>console.error("GPS pemantauan gagal:",e),
+    {enableHighAccuracy:true,maximumAge:0,timeout:20000}
   );
-
 }
 async function kelilingTransactions(){
 
@@ -2302,6 +2137,8 @@ async function checkCourier(){
     role="keliling";
     currentKelilingSellerId=result.seller.id;
     currentKelilingSellerName=result.seller.nama||"Penjual Keliling";
+    currentKelilingToken=result.token||null;
+    if(!currentKelilingToken)throw new Error("Token sesi penjual tidak diterima server.");
 
     // Hapus cache lama yang mungkin masih berisi password dari versi sebelumnya.
     kelilingSellers=kelilingSellers.map(x=>{
