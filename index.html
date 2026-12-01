@@ -650,8 +650,18 @@ async function finishBuyerKelilingOrder(){
 }
 async function setKelilingOrderStatus(orderId,status){
  if(!sbReady)return toast("Koneksi database belum tersedia");
- try{const {data,error}=await sb.from("pesanan").update({status}).eq("id",orderId).eq("penjual_keliling_id",currentKelilingSellerId).select("id").maybeSingle();if(error)throw error;if(!data)return toast("Pesanan tidak ditemukan atau status sudah berubah.");toast(status==="Diproses"?"Pesanan mulai diproses":"Pesanan ditandai selesai");await kelilingIncomingOrders();}
- catch(e){console.error(e);toast("Gagal mengubah status: "+e.message);}
+ const statusSebelumnya=status==="Diproses"?"Menunggu diproses":status==="Selesai"?"Diproses":null;
+ if(!statusSebelumnya)return toast("Perubahan status tidak dikenal");
+ if(!currentKelilingSellerId)return toast("Sesi penjual tidak ditemukan");
+ try{
+  const {data,error}=await sb.from("pesanan").update({status})
+   .eq("id",orderId).eq("penjual_keliling_id",currentKelilingSellerId)
+   .eq("status",statusSebelumnya).select("id").maybeSingle();
+  if(error)throw error;
+  if(!data)return toast("Pesanan tidak ditemukan atau status sudah berubah.");
+  toast(status==="Diproses"?"Pesanan mulai diproses":"Pesanan ditandai selesai");
+  await kelilingIncomingOrders();
+ }catch(e){console.error(e);toast("Gagal mengubah status: "+e.message);}
 }
 async function cancelKelilingOrder(orderId){
  if(!sbReady)return toast("Koneksi database belum tersedia");if(!confirm("Batalkan pesanan ini dan kembalikan stok barang?"))return;
