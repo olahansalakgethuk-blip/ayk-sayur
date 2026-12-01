@@ -4298,21 +4298,21 @@ function savePayment(){payment={bank:document.getElementById("payBank").value,ac
 async function setStatus(id,status){
   let o=orders.find(x=>x.id===id);
   if(!o)return;
-  o.status=status;
-  save();
+  const statusLama=o.status;
   if(sbReady){
     try{
-      const {error}=await sb.from("pesanan").update({status:status}).eq("id",id);
+      const {data,error}=await sb.from("pesanan").update({status:status}).eq("id",id).select("id").maybeSingle();
       if(error)throw error;
-      toast("Status tersimpan online");
+      if(!data)throw new Error("Pesanan tidak ditemukan atau akses ditolak.");
     }catch(e){
       console.error(e);
       toast("Gagal simpan online: "+e.message);
       return;
     }
-  }else{
-    toast("Status tersimpan");
   }
+  o.status=status;
+  save();
+  toast(sbReady?"Status tersimpan online":"Status tersimpan lokal");
   adminPage("orders",document.querySelectorAll(".tab")[2]);
 }
 async function upd(id){
