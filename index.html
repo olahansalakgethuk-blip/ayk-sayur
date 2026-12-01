@@ -68,6 +68,7 @@ let buyerKelilingCart={};
 let buyerKelilingCartSellerId=null;
 let buyerKelilingCartSellerName="";
 let buyerKelilingLatitude=null,buyerKelilingLongitude=null;
+let buyerKelilingMapTimers=[];
 
   
 let branchCoords=JSON.parse(localStorage.getItem("aykBranchCoords")||"null")||{"pusat":{lat:-7.597361,lon:110.364056}};
@@ -2418,6 +2419,8 @@ function buyerKelilingMap(){
 }
 function initBuyerKelilingMap(){
 
+  buyerKelilingMapTimers.forEach(timer=>clearInterval(timer));
+  buyerKelilingMapTimers=[];
   const mapBox=document.getElementById("buyerKelilingMap");
 
   if(!mapBox || typeof L==="undefined"){
@@ -2850,15 +2853,8 @@ loadBuyerKelilingProducts(penjualDipilih);
   updateMarkers();
   updateRoutes();
 
-  setInterval(
-    updateMarkers,
-    5000
-  );
-
-  setInterval(
-    updateRoutes,
-    10000
-  );
+  buyerKelilingMapTimers.push(setInterval(updateMarkers,5000));
+  buyerKelilingMapTimers.push(setInterval(updateRoutes,10000));
 
 }
 function renderShop(){products=branchProductsView();let q=(document.getElementById("search")?.value||"").toLowerCase(),cat=document.getElementById("catFilter")?.value||"";let a=products.filter(p=>p.aktif!==false&&(p.name||"").toLowerCase().includes(q)&&(!cat||p.category===cat));document.getElementById("shopProducts").innerHTML=a.length?a.map(p=>`<div class="product">${p.foto?`<img src="${p.foto}" alt="${p.name}" style="width:100%;height:150px;object-fit:cover;border-radius:12px;margin-bottom:8px">`:`<div class="emoji">${p.emoji||"🥦"}</div>`}<h3>${p.name}</h3><div class="price">${rp(p.price)} / ${p.unit||"kg"}</div><small>Stok: ${p.stock}</small>${p.package5k?`<div class="package">🎁 <b>Paket 5K: ${rp(5000)}</b><br></div>`:""}<button class="btn green add" onclick="add(${p.id},'normal')" ${p.stock<=0?"disabled":""}>+ Normal</button>${p.package5k?`<button class="btn light add" onclick="add(${p.id},'package')">+ Paket 5K</button>`:""}</div>`).join(""):`<div class="panel">Belum ada daftar barang.</div>`}
