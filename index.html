@@ -69,6 +69,8 @@ let buyerKelilingCartSellerId=null;
 let buyerKelilingCartSellerName="";
 let buyerKelilingLatitude=null,buyerKelilingLongitude=null;
 let buyerKelilingMapTimers=[];
+let kelilingGeoWatchId=null;
+let kelilingGeoSellerId=null;
 
   
 let branchCoords=JSON.parse(localStorage.getItem("aykBranchCoords")||"null")||{"pusat":{lat:-7.597361,lon:110.364056}};
@@ -287,6 +289,7 @@ function installLanding(){
   </div>`;
 }
 function landing(){
+  if(role==="keliling")stopLokasiKeliling();
   role=null;
 
   if(new URLSearchParams(location.search).get("install")==="1"){
@@ -1016,8 +1019,25 @@ async function saveKelilingStock(){
 
   }
 }
+function stopLokasiKeliling(){
+  if(kelilingGeoWatchId!==null && navigator.geolocation){
+    navigator.geolocation.clearWatch(kelilingGeoWatchId);
+  }
+  kelilingGeoWatchId=null;
+  const sellerId=kelilingGeoSellerId;
+  kelilingGeoSellerId=null;
+  if(sellerId && sbReady){
+    sb.from("lokasi_penjual_keliling").update({aktif:false,updated_at:new Date().toISOString()}).eq("penjual_id",sellerId)
+      .then(({error})=>{if(error)console.warn("Gagal menandai penjual offline:",error);});
+  }
+}
 function mulaiLokasiKeliling(){
 
+  if(kelilingGeoWatchId!==null && navigator.geolocation){
+    navigator.geolocation.clearWatch(kelilingGeoWatchId);
+    kelilingGeoWatchId=null;
+  }
+  kelilingGeoSellerId=currentKelilingSellerId;
   if(!currentKelilingSellerId){
     return;
   }
@@ -1172,7 +1192,7 @@ function mulaiLokasiKeliling(){
     }
   );
 
-  navigator.geolocation.watchPosition(
+  kelilingGeoWatchId=navigator.geolocation.watchPosition(
     simpanLokasi,
     function(error){
 
