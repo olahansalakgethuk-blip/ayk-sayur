@@ -173,15 +173,13 @@ if(!ke){
 }
 const {data:kelilingData,error:kle}=await sb
   .from("penjual_keliling")
-  .select("*")
+  .select("id,nama,whatsapp,username,wilayah,aktif,created_at,cabang_id")
   .order("id");
 
 if(!kle){
+  // Jangan simpan password akun penjual di browser.
   kelilingSellers=kelilingData||[];
-  localStorage.setItem(
-    "aykKelilingSellers",
-    JSON.stringify(kelilingSellers)
-  );
+  localStorage.setItem("aykKelilingSellers",JSON.stringify(kelilingSellers));
 } 
     if(role==="buyer"||adminMode==="cabang") await applyBranchView();
     localStorage.setItem("aykProducts",JSON.stringify(products));
@@ -2276,8 +2274,8 @@ async function checkCourier(){
 }
   async function checkKeliling(){
 
-  let username=document.getElementById("kelilingUsername").value.trim();
-  let password=document.getElementById("kelilingPassword").value;
+  const username=document.getElementById("kelilingUsername").value.trim();
+  const password=document.getElementById("kelilingPassword").value;
 
   if(!username){
     toast("Username wajib diisi");
@@ -2289,33 +2287,37 @@ async function checkCourier(){
     return;
   }
 
-  let seller=kelilingSellers.find(
-    x=>String(x.username||"").toLowerCase()===username.toLowerCase()
-  );
+  try{
+    const response=await fetch("/api/keliling-login",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({username,password})
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok || !result.ok || !result.seller){
+      toast(result.error||"Login penjual keliling gagal");
+      return;
+    }
 
-  if(!seller){
-    toast("Username penjual keliling tidak ditemukan");
-    return;
-  }
+    role="keliling";
+    currentKelilingSellerId=result.seller.id;
+    currentKelilingSellerName=result.seller.nama||"Penjual Keliling";
 
-  if(!seller.aktif){
-    toast("Akun penjual keliling sedang nonaktif");
-    return;
-  }
-
-  if(String(seller.password||"")!==String(password)){
-    toast("Password penjual keliling salah");
-    return;
-  }
-
-  role="keliling";
-  currentKelilingSellerId=seller.id;
-  currentKelilingSellerName=seller.nama;
+    // Hapus cache lama yang mungkin masih berisi password dari versi sebelumnya.
+    kelilingSellers=kelilingSellers.map(x=>{
+      const safe={...x};
+      delete safe.password;
+      return safe;
+    });
+    localStorage.setItem("aykKelilingSellers",JSON.stringify(kelilingSellers));
 
     mulaiLokasiKeliling();
-  await loadOnlineData();
-
-  kelilingApp();
+    await loadOnlineData();
+    kelilingApp();
+  }catch(e){
+    console.error("Login Penjual Keliling:",e);
+    toast("Tidak dapat menghubungi server login. Coba lagi.");
+  }
 }
 function toggleCourierPassword(){
   const input = document.getElementById("courierPassword");
@@ -3800,7 +3802,7 @@ async function addKelilingSeller(){
           cabang_id:cabang_id,
           aktif:true
         })
-        .select()
+        .select("id,nama,whatsapp,username,wilayah,aktif,created_at,cabang_id")
         .single();
 
       if(error)throw error;
