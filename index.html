@@ -2493,7 +2493,7 @@ console.log("DATA PENJUAL:", penjualList);
 
   }
 
-async async function loadBuyerKelilingProducts(penjualId){
+async function loadBuyerKelilingProducts(penjualId){
   const box=document.getElementById("buyerKelilingProducts");
   if(!box)return;
   if(!penjualId||penjualId==="semua"){box.innerHTML="<p>Silakan pilih satu penjual keliling.</p>";return;}
