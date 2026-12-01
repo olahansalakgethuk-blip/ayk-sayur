@@ -607,7 +607,7 @@ function ambilLokasiPembeliKeliling(){
   },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
 }
 async function finishBuyerKelilingOrder(){
- const btn=document.querySelector("#buyerKelilingCheckout button[onclick="finishBuyerKelilingOrder()"]");
+ const btn=document.querySelector("#buyerKelilingCheckout .btn.green.full");
  const name=document.getElementById("bkcName")?.value.trim(),phone=document.getElementById("bkcPhone")?.value.trim(),address=document.getElementById("bkcAddress")?.value.trim();
  if(!name||!phone||!address)return toast("Lengkapi nama, WhatsApp, dan alamat");
  if(!sbReady)return toast("Koneksi database belum tersedia. Pesanan belum dikirim.");
