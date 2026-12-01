@@ -886,7 +886,8 @@ value="${
     x=>String(x.produk_id)===String(p.id)
   )?.harga_jual ?? p.price ?? 0
 }"
-placeholder="Harga jual keliling">
+placeholder="Harga jual keliling"
+oninput="updateKelilingProfit('${p.id}')">
 
       <small style="
         display:block;
@@ -896,14 +897,11 @@ placeholder="Harga jual keliling">
         📈 Keuntungan:
         <b id="kelilingProfit_${p.id}">
           ${rp(
-            Math.max(
-              0,
-              Number(
-                (window.kelilingStockData||[]).find(
-                  x=>String(x.produk_id)===String(p.id)
-                )?.harga_jual ?? p.price ?? 0
-              ) - Number(p.cost ?? p.baseCost ?? 0)
-            )
+            Number(
+              (window.kelilingStockData||[]).find(
+                x=>String(x.produk_id)===String(p.id)
+              )?.harga_jual ?? p.price ?? 0
+            ) - Number(p.cost ?? p.baseCost ?? 0)
           )}
         </b>
 
@@ -956,8 +954,17 @@ async function saveKelilingStock(){
 
       if(!stockInput || !priceInput)return;
 
-      const stok=parseFloat(stockInput.value)||0;
-      const hargaJual=parseFloat(priceInput.value)||0;
+      const stok=Number(stockInput.value);
+      const hargaJual=Number(priceInput.value);
+      if(!Number.isFinite(stok)||stok<0){
+        throw new Error("Stok "+p.name+" tidak boleh kosong atau negatif");
+      }
+      if(!Number.isFinite(hargaJual)||hargaJual<0){
+        throw new Error("Harga jual "+p.name+" tidak valid");
+      }
+      if(stok>0&&hargaJual<=0){
+        throw new Error("Isi harga jual lebih dari Rp0 untuk stok "+p.name);
+      }
 
       stokData.push({
         penjual_id:currentKelilingSellerId,
@@ -2495,6 +2502,7 @@ async function loadBuyerKelilingProducts(penjualId){
       const p=products.find(x=>String(x.id)===String(row.produk_id));
       if(!p)return "";
       const price=row.harga_jual==null?Number(p.price||0):Number(row.harga_jual);
+      if(!Number.isFinite(price)||price<=0)return "";
       return `<div class="panel" style="margin-bottom:10px">
         ${p.foto
           ? `<img src="${p.foto}" alt="${p.name}" loading="lazy" decoding="async" style="width:100%;height:150px;object-fit:cover;border-radius:12px;margin-bottom:8px">`
