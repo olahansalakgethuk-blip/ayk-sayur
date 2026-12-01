@@ -26,6 +26,9 @@ export default async function handler(req,res){
   const {action,items,latitude,longitude}=req.body||{};
   const db=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
   try{
+    const {data:activeSeller,error:activeError}=await db.from("penjual_keliling").select("id,aktif").eq("id",Number(seller.sub)).maybeSingle();
+    if(activeError)throw activeError;
+    if(!activeSeller||activeSeller.aktif!==true)return json(res,403,{error:"Akun penjual sudah tidak aktif."});
     if(action==="save-stock"){
       if(!Array.isArray(items)||items.length>300)return json(res,400,{error:"Data stok tidak valid."});
       const rows=items.map(x=>({penjual_id:Number(seller.sub),produk_id:Number(x.produk_id),stok:Number(x.stok),harga_jual:Number(x.harga_jual)}));
@@ -43,8 +46,10 @@ export default async function handler(req,res){
         penjual_id:Number(seller.sub),latitude:lat,longitude:lng,aktif:true,updated_at:new Date().toISOString()
       },{onConflict:"penjual_id"});
       if(upsertError)throw upsertError;
-      const {error:historyError}=await db.from("riwayat_lokasi_penjual_keliling").insert({penjual_id:Number(seller.sub),latitude:lat,longitude:lng});
-      if(historyError)throw historyError;
+      if(req.body.history===true){
+        const {error:historyError}=await db.from("riwayat_lokasi_penjual_keliling").insert({penjual_id:Number(seller.sub),latitude:lat,longitude:lng});
+        if(historyError)throw historyError;
+      }
       return json(res,200,{ok:true});
     }
     if(action==="offline"){
