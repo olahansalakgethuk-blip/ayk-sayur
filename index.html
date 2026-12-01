@@ -582,7 +582,7 @@ function checkoutBuyerKelilingCart(){
     <input id="bkcName" class="input" placeholder="Nama pembeli">
     <input id="bkcPhone" class="input" placeholder="Nomor WhatsApp">
     <textarea id="bkcAddress" class="input" rows="3" placeholder="Alamat / lokasi bertemu penjual"></textarea>
-    <p id="bkcLocationStatus"><small>📍 Lokasi sedang diambil otomatis untuk menandai pesanan di peta penjual.</small></p>
+    <p id="bkcLocationStatus"><small>📍 Lokasi sedang diambil otomatis untuk menandai pesanan di peta penjual.</small></p><button type="button" class="btn light full" onclick="ambilLokasiPembeliKeliling()">📍 Ambil Ulang Titik GPS</button>
     <p><small>Pesanan akan langsung masuk ke akun penjual keliling yang dipilih. Pembayaran dan pengantaran diatur langsung dengan penjual.</small></p>
     <button class="btn green full" onclick="finishBuyerKelilingOrder()">Kirim Pesanan</button>
   </div></div>`);
@@ -595,7 +595,7 @@ function checkoutBuyerKelilingCart(){
 }
 function ambilLokasiPembeliKeliling(){
   const status=document.getElementById("bkcLocationStatus");
-  if(!navigator.geolocation){if(status)status.textContent="Browser tidak mendukung GPS.";return;}
+  if(!navigator.geolocation){if(status)status.textContent="Browser tidak mendukung GPS.";buyerKelilingLatitude=null;buyerKelilingLongitude=null;return;}buyerKelilingLatitude=null;buyerKelilingLongitude=null;
   if(status)status.textContent="Mengambil lokasi... Izinkan akses lokasi pada browser.";
   navigator.geolocation.getCurrentPosition(pos=>{
     buyerKelilingLatitude=Number(pos.coords.latitude);
@@ -607,50 +607,57 @@ function ambilLokasiPembeliKeliling(){
   },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
 }
 async function finishBuyerKelilingOrder(){
-  const name=document.getElementById("bkcName")?.value.trim(),phone=document.getElementById("bkcPhone")?.value.trim(),address=document.getElementById("bkcAddress")?.value.trim();
-  if(!name||!phone||!address)return toast("Lengkapi nama, WhatsApp, dan alamat");
-  if(!sbReady)return toast("Koneksi database belum tersedia. Pesanan belum dikirim.");
-  const sellerId=buyerKelilingCartSellerId,items=Object.values(buyerKelilingCart);
-  if(!sellerId||!items.length)return toast("Pilih penjual dan barang terlebih dahulu");
-  try{
-    const checks=[];
-    for(const item of items){
-      const {data,error}=await sb.from("stok_penjual_keliling").select("stok,harga_jual").eq("penjual_id",sellerId).eq("produk_id",item.id).maybeSingle();
-      if(error)throw error;
-      if(!data||Number(data.stok)<item.qty)throw new Error("Stok "+item.name+" sudah berubah. Silakan muat ulang daftar barang.");
-      const currentPrice=data.harga_jual==null?Number(item.price||0):Number(data.harga_jual);
-      if(!Number.isFinite(currentPrice)||currentPrice<=0)throw new Error("Harga jual "+item.name+" belum diatur oleh penjual.");
-      checks.push({item,data,price:currentPrice});
-    }
-    const {data:sellerData,error:sellerError}=await sb.from("penjual_keliling").select("cabang_id").eq("id",sellerId).single();
-    if(sellerError)throw sellerError;
-    const sumberCabang=sellerData?.cabang_id||"pusat";
-    const subtotal=checks.reduce((a,row)=>a+row.item.qty*row.price,0),orderId="AYK-KL-"+Date.now().toString().slice(-8);
-    const orderItems=checks.map(row=>({id:row.item.id,name:row.item.name,qty:row.item.qty,price:row.price,cost:0,type:"keliling"}));
-    const {error:insertError}=await sb.from("pesanan").insert({
-      id:orderId,nama_pelanggan:name,whatsapp:phone,alamat:address,latitude:buyerKelilingLatitude,longitude:buyerKelilingLongitude,
-      subtotal,ongkir:0,zona:"penjual_keliling",total:subtotal,profit:0,metode_pembayaran:"Atur dengan penjual",
-      status:"Menunggu diproses",status_kurir:"menunggu_kurir",kurir_id:null,kurir_nama:"",
-      bukti_pembayaran:"",items:orderItems,cabang_id:sumberCabang,cabang_nama:branchName(sumberCabang),penjual_keliling_id:sellerId
-    });
-    if(insertError)throw insertError;
-    for(const row of checks){
-      const {error}=await sb.from("stok_penjual_keliling").update({stok:Number(row.data.stok)-row.item.qty}).eq("penjual_id",sellerId).eq("produk_id",row.item.id);
-      if(error)console.error("Stok perlu diperiksa manual:",error);
-    }
-    buyerKelilingCart={};buyerKelilingCartSellerId=null;buyerKelilingCartSellerName="";buyerKelilingLatitude=null;buyerKelilingLongitude=null;
-    document.getElementById("buyerKelilingCheckout")?.remove();renderBuyerKelilingCart();
-    toast("Pesanan berhasil dikirim ke penjual");
-  }catch(e){console.error(e);toast("Pesanan gagal: "+e.message);}
+ const btn=document.querySelector("#buyerKelilingCheckout button[onclick="finishBuyerKelilingOrder()"]");
+ const name=document.getElementById("bkcName")?.value.trim(),phone=document.getElementById("bkcPhone")?.value.trim(),address=document.getElementById("bkcAddress")?.value.trim();
+ if(!name||!phone||!address)return toast("Lengkapi nama, WhatsApp, dan alamat");
+ if(!sbReady)return toast("Koneksi database belum tersedia. Pesanan belum dikirim.");
+ if(!Number.isFinite(Number(buyerKelilingLatitude))||!Number.isFinite(Number(buyerKelilingLongitude)))return toast("Lokasi GPS belum berhasil diambil. Ambil titik lokasi terlebih dahulu.");
+ const sellerId=buyerKelilingCartSellerId,items=Object.values(buyerKelilingCart);if(!sellerId||!items.length)return toast("Pilih penjual dan barang terlebih dahulu");
+ if(btn){btn.disabled=true;btn.textContent="⏳ Mengirim pesanan...";}
+ const reserved=[];
+ try{
+  const checks=[];
+  for(const item of items){
+   const {data,error}=await sb.from("stok_penjual_keliling").select("stok,harga_jual").eq("penjual_id",sellerId).eq("produk_id",item.id).maybeSingle();if(error)throw error;
+   if(!data||!Number.isFinite(Number(data.stok))||Number(data.stok)<item.qty)throw new Error("Stok "+item.name+" sudah berubah atau tidak mencukupi.");
+   const price=data.harga_jual==null?Number(item.price||0):Number(data.harga_jual);if(!Number.isFinite(price)||price<=0)throw new Error("Harga jual "+item.name+" belum diatur.");
+   const product=products.find(p=>String(p.id)===String(item.id)),cost=Number(product?.baseCost??product?.cost??0);
+   checks.push({item,data,price,cost:Number.isFinite(cost)?cost:0});
+  }
+  const {data:sellerData,error:sellerError}=await sb.from("penjual_keliling").select("cabang_id").eq("id",sellerId).single();if(sellerError)throw sellerError;
+  const sumberCabang=sellerData?.cabang_id||"pusat",subtotal=checks.reduce((a,x)=>a+x.item.qty*x.price,0),profit=checks.reduce((a,x)=>a+(x.price-x.cost)*x.item.qty,0);
+  const orderId="AYK-KL-"+Date.now()+"-"+Math.floor(Math.random()*10000).toString().padStart(4,"0");
+  const orderItems=checks.map(x=>({id:x.item.id,name:x.item.name,qty:x.item.qty,price:x.price,cost:x.cost,type:"keliling"}));
+  // Stock compare-and-set prevents two simultaneous checkouts taking the same stock.
+  for(const x of checks){
+   const oldStock=Number(x.data.stok),newStock=oldStock-x.item.qty;
+   const {data:updated,error:updateError}=await sb.from("stok_penjual_keliling").update({stok:newStock}).eq("penjual_id",sellerId).eq("produk_id",x.item.id).eq("stok",oldStock).select("stok").maybeSingle();
+   if(updateError)throw updateError;if(!updated)throw new Error("Stok "+x.item.name+" berubah saat checkout. Coba lagi.");
+   reserved.push({id:x.item.id,oldStock,newStock});
+  }
+  const {error:insertError}=await sb.from("pesanan").insert({id:orderId,nama_pelanggan:name,whatsapp:phone,alamat:address,latitude:Number(buyerKelilingLatitude),longitude:Number(buyerKelilingLongitude),subtotal,ongkir:0,zona:"penjual_keliling",total:subtotal,profit,metode_pembayaran:"Atur dengan penjual",status:"Menunggu diproses",status_kurir:"menunggu_kurir",kurir_id:null,kurir_nama:"",bukti_pembayaran:"",items:orderItems,cabang_id:sumberCabang,cabang_nama:branchName(sumberCabang),penjual_keliling_id:sellerId});
+  if(insertError)throw insertError;
+  buyerKelilingCart={};buyerKelilingCartSellerId=null;buyerKelilingCartSellerName="";buyerKelilingLatitude=null;buyerKelilingLongitude=null;document.getElementById("buyerKelilingCheckout")?.remove();renderBuyerKelilingCart();toast("Pesanan berhasil dikirim. Stok sudah dipesan.");
+ }catch(e){
+  console.error("Checkout penjual keliling:",e);
+  for(const x of reserved.reverse()){const {error}=await sb.from("stok_penjual_keliling").update({stok:x.oldStock}).eq("penjual_id",sellerId).eq("produk_id",x.id).eq("stok",x.newStock);if(error)console.error("Stok gagal rollback; cek admin",x.id,error);}
+  toast("Pesanan gagal: "+e.message);
+ }finally{if(btn&&document.body.contains(btn)){btn.disabled=false;btn.textContent="Kirim Pesanan";}}
 }
 async function setKelilingOrderStatus(orderId,status){
-  if(!sbReady)return toast("Koneksi database belum tersedia");
-  try{
-    const {error}=await sb.from("pesanan").update({status}).eq("id",orderId).eq("penjual_keliling_id",currentKelilingSellerId);
-    if(error)throw error;
-    toast(status==="Diproses"?"Pesanan mulai diproses":"Pesanan ditandai selesai");
-    await kelilingIncomingOrders();
-  }catch(e){console.error(e);toast("Gagal mengubah status: "+e.message);}
+ if(!sbReady)return toast("Koneksi database belum tersedia");
+ try{const {data,error}=await sb.from("pesanan").update({status}).eq("id",orderId).eq("penjual_keliling_id",currentKelilingSellerId).select("id").maybeSingle();if(error)throw error;if(!data)return toast("Pesanan tidak ditemukan atau status sudah berubah.");toast(status==="Diproses"?"Pesanan mulai diproses":"Pesanan ditandai selesai");await kelilingIncomingOrders();}
+ catch(e){console.error(e);toast("Gagal mengubah status: "+e.message);}
+}
+async function cancelKelilingOrder(orderId){
+ if(!sbReady)return toast("Koneksi database belum tersedia");if(!confirm("Batalkan pesanan ini dan kembalikan stok barang?"))return;
+ try{
+  const {data:order,error}=await sb.from("pesanan").update({status:"Dibatalkan"}).eq("id",orderId).eq("penjual_keliling_id",currentKelilingSellerId).eq("status","Menunggu diproses").select("id,items").maybeSingle();if(error)throw error;if(!order)return toast("Pesanan tidak lagi menunggu diproses; stok tidak diubah.");
+  const issues=[];for(const item of (order.items||[])){const {data:stock,error:readError}=await sb.from("stok_penjual_keliling").select("stok").eq("penjual_id",currentKelilingSellerId).eq("produk_id",item.id).maybeSingle();if(readError||!stock){issues.push(item.name||item.id);continue;}
+   const current=Number(stock.stok),qty=Number(item.qty||item.jumlah||0);const {data:updated,error:updateError}=await sb.from("stok_penjual_keliling").update({stok:current+qty}).eq("penjual_id",currentKelilingSellerId).eq("produk_id",item.id).eq("stok",current).select("stok").maybeSingle();if(updateError||!updated)issues.push(item.name||item.id);
+  }
+  toast(issues.length?"Pesanan dibatalkan, tetapi stok perlu dicek admin: "+issues.join(", "):"Pesanan dibatalkan dan stok dikembalikan.");await kelilingIncomingOrders();
+ }catch(e){console.error(e);toast("Pembatalan gagal: "+e.message);}
 }
 async function kelilingIncomingOrders(){
   document.getElementById("app").innerHTML=`<header><h1>📥 Pesanan Masuk</h1><p>${currentKelilingSellerName||"Penjual Keliling"}</p></header>
@@ -667,7 +674,7 @@ async function kelilingIncomingOrders(){
       ${(o.items||[]).map(x=>`<div>${x.name||x.nama||"Barang"} × ${x.qty||x.jumlah||0} — ${rp(Number(x.price||0)*Number(x.qty||x.jumlah||0))}</div>`).join("")}
       <hr><b>Total: ${rp(Number(o.total||0))}</b>
       <div style="margin-top:12px">
-      ${(o.status||"Menunggu diproses")==="Menunggu diproses"?`<button class="btn green full" onclick="setKelilingOrderStatus('${String(o.id).replace(/'/g,"\\'")}','Diproses')">✅ PROSES PESANAN</button>`: ""}
+      ${(o.status||"Menunggu diproses")==="Menunggu diproses"?`<button class="btn green full" onclick="setKelilingOrderStatus('${String(o.id).replace(/'/g,"\\'")}','Diproses')">✅ PROSES PESANAN</button><button class="btn light full" style="margin-top:6px" onclick="cancelKelilingOrder('${String(o.id).replace(/'/g,"\\'")}')">✖ BATALKAN & KEMBALIKAN STOK</button>`: ""}
       ${o.status==="Diproses"?`<button class="btn green full" onclick="setKelilingOrderStatus('${String(o.id).replace(/'/g,"\\'")}','Selesai')">🏁 PESANAN SELESAI</button>`:""}
       </div>
     </div>`).join(""):"<div class='panel'>Belum ada pesanan masuk.</div>";
@@ -2486,7 +2493,7 @@ console.log("DATA PENJUAL:", penjualList);
 
   }
 
-async function loadBuyerKelilingProducts(penjualId){
+async async function loadBuyerKelilingProducts(penjualId){
   const box=document.getElementById("buyerKelilingProducts");
   if(!box)return;
   if(!penjualId||penjualId==="semua"){box.innerHTML="<p>Silakan pilih satu penjual keliling.</p>";return;}
