@@ -610,37 +610,73 @@ function checkoutBuyerKelilingCart(){
     <div id="buyerKelilingCheckoutItems"></div>
     <input id="bkcName" class="input" placeholder="Nama pembeli">
     <input id="bkcPhone" class="input" placeholder="Nomor WhatsApp">
-    <textarea id="bkcAddress" class="input" rows="3" placeholder="Alamat / lokasi bertemu penjual"></textarea>
-    <p id="bkcLocationStatus"><small>📍 Titik peta akan dicari otomatis dari alamat yang Anda tulis.</small></p>
+    <input id="bkcVillage" class="input" placeholder="Nama desa (contoh: Desa Kemiren)" onblur="cariWilayahDesaPesanan()">
+    <div style="display:flex;gap:8px">
+      <input id="bkcRT" class="input" placeholder="RT" style="width:50%">
+      <input id="bkcRW" class="input" placeholder="RW" style="width:50%">
+    </div>
+    <input id="bkcDetail" class="input" placeholder="Dusun / nama jalan / patokan rumah (opsional)">
+    <input id="bkcDistrict" class="input" placeholder="Kecamatan (otomatis)" readonly>
+    <input id="bkcRegency" class="input" placeholder="Kabupaten (otomatis)" readonly>
+    <p id="bkcLocationStatus"><small>📍 Isi nama desa, lalu kecamatan dan kabupaten akan dicari otomatis.</small></p>
+    <p><small>Pastikan desa dan wilayah yang muncul sudah benar. Titik peta akan dicari dari alamat lengkap.</small></p>
     <p><small>Pesanan akan langsung masuk ke akun penjual keliling yang dipilih. Pembayaran dan pengantaran diatur langsung dengan penjual.</small></p>
     <button class="btn green full" onclick="finishBuyerKelilingOrder()">Kirim Pesanan</button>
   </div></div>`);
   const checkoutModal=document.getElementById("buyerKelilingCheckout");
   if(checkoutModal)checkoutModal.style.display="block";
   buyerKelilingLatitude=null;buyerKelilingLongitude=null;
-  const locationStatus=document.getElementById("bkcLocationStatus");
-  if(locationStatus)locationStatus.textContent="📍 Koordinat tujuan akan dicari dari alamat saat pesanan dikirim.";
   const el=document.getElementById("buyerKelilingCheckoutItems");
   el.innerHTML=Object.values(buyerKelilingCart).map(x=>`<p>${x.name} × ${x.qty} — ${rp(x.price*x.qty)}</p>`).join("")+`<b>Total: ${rp(Object.values(buyerKelilingCart).reduce((a,x)=>a+x.qty*x.price,0))}</b>`;
 }
+async function cariWilayahDesaPesanan(){
+ const village=document.getElementById("bkcVillage")?.value.trim();
+ const status=document.getElementById("bkcLocationStatus");
+ const district=document.getElementById("bkcDistrict"),regency=document.getElementById("bkcRegency");
+ if(!village)return;
+ if(status)status.textContent="🔎 Mencari kecamatan dan kabupaten dari nama desa...";
+ if(district)district.value="";
+ if(regency)regency.value="";
+ try{
+  const params=new URLSearchParams({format:"jsonv2",q:village+", Indonesia",countrycodes:"id",limit:"5",addressdetails:"1"});
+  const response=await fetch("https://nominatim.openstreetmap.org/search?"+params.toString(),{headers:{Accept:"application/json"}});
+  if(!response.ok)throw new Error("Layanan pencarian wilayah sedang tidak tersedia.");
+  const results=await response.json();
+  if(!Array.isArray(results)||!results.length)throw new Error("Nama desa belum ditemukan. Periksa ejaan nama desa.");
+  const item=results.find(x=>x.address&&(x.address.village||x.address.town||x.address.hamlet||x.address.suburb||x.address.municipality))||results[0];
+  const a=item.address||{};
+  const villageName=a.village||a.town||a.hamlet||a.suburb||a.municipality||village;
+  const kec=a.city_district||a.subdistrict||a.district||a.municipality||"";
+  const kab=a.county||a.city||a.state_district||"";
+  if(!kec||!kab)throw new Error("Desa ditemukan, tetapi kecamatan/kabupaten belum terbaca. Tambahkan kecamatan dan kabupaten secara manual pada kolom detail alamat.");
+  if(district)district.value=kec;
+  if(regency)regency.value=kab.replace(/^Kabupaten\s+/i,"").replace(/^Kota\s+/i,"");
+  if(status)status.textContent="✅ Wilayah ditemukan: "+villageName+", "+kec+", "+kab+". Periksa apakah sudah sesuai.";
+ }catch(e){
+  if(status)status.textContent="⚠️ "+e.message;
+ }
+}
 async function cariKoordinatAlamatPesanan(address){
  const status=document.getElementById("bkcLocationStatus");
- if(status)status.textContent="🔎 Mencari koordinat berdasarkan alamat...";
+ if(status)status.textContent="🔎 Mencari titik peta berdasarkan alamat lengkap...";
  const params=new URLSearchParams({format:"jsonv2",q:address+", Indonesia",countrycodes:"id",limit:"1",addressdetails:"1"});
  const response=await fetch("https://nominatim.openstreetmap.org/search?"+params.toString(),{headers:{Accept:"application/json"}});
  if(!response.ok)throw new Error("Layanan pencarian alamat sedang tidak tersedia. Coba lagi sebentar.");
  const results=await response.json();
- if(!Array.isArray(results)||!results.length)throw new Error("Alamat belum ditemukan. Lengkapi nama dusun/desa, kecamatan, dan kabupaten lalu coba lagi.");
+ if(!Array.isArray(results)||!results.length)throw new Error("Alamat belum ditemukan. Periksa nama desa dan detail alamat.");
  const latitude=Number(results[0].lat),longitude=Number(results[0].lon);
  if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude < -90||latitude > 90||longitude < -180||longitude > 180)throw new Error("Koordinat alamat tidak valid.");
- if(status)status.textContent="✅ Lokasi alamat ditemukan: "+(results[0].display_name||address);
+ if(status)status.textContent="✅ Titik alamat ditemukan: "+(results[0].display_name||address);
  return {latitude,longitude};
 }
 async function finishBuyerKelilingOrder(){
  const btn=document.querySelector("#buyerKelilingCheckout .btn.green.full");
- const name=document.getElementById("bkcName")?.value.trim(),phone=document.getElementById("bkcPhone")?.value.trim(),address=document.getElementById("bkcAddress")?.value.trim();
- if(!name||!phone||!address)return toast("Lengkapi nama, WhatsApp, dan alamat");
+ const val=id=>document.getElementById(id)?.value.trim()||"";
+ const name=val("bkcName"),phone=val("bkcPhone"),village=val("bkcVillage"),rt=val("bkcRT"),rw=val("bkcRW"),detail=val("bkcDetail"),district=val("bkcDistrict"),regency=val("bkcRegency");
+ if(!name||!phone||!village||!rt||!rw)return toast("Lengkapi nama, WhatsApp, desa, RT, dan RW");
+ if(!district||!regency)return toast("Isi nama desa dan tunggu kecamatan serta kabupaten ditemukan otomatis");
  if(!sbReady)return toast("Koneksi database belum tersedia. Pesanan belum dikirim.");
+ const address=[detail, "RT "+rt+"/RW "+rw, "Desa "+village, "Kecamatan "+district, "Kabupaten "+regency].filter(Boolean).join(", ");
  const sellerId=buyerKelilingCartSellerId,items=Object.values(buyerKelilingCart);
  if(!sellerId||!items.length)return toast("Pilih penjual dan barang terlebih dahulu");
  if(btn){btn.disabled=true;btn.textContent="🔎 Mencari alamat...";}
