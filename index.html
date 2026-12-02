@@ -2545,81 +2545,11 @@ async function loadBuyerKelilingProducts(penjualId){
   }
 
   async function updateRoutes(){
-
-    const {data,error}=await sb
-      .from("riwayat_lokasi_penjual_keliling")
-      .select(
-        "penjual_id,latitude,longitude,created_at"
-      )
-      .order("created_at",{
-        ascending:true
-      });
-
-    if(error){
-
-      console.error(
-        "Gagal mengambil riwayat lokasi:",
-        error
-      );
-
-      return;
-    }
-
-    const kelompok={};
-
-    (data||[]).forEach(x=>{
-
-      const id=String(x.penjual_id);
-
-      if(
-        penjualDipilih!=="semua" &&
-        id!==String(penjualDipilih)
-      ){
-        return;
-      }
-
-      const lat=Number(x.latitude);
-      const lng=Number(x.longitude);
-
-      if(
-        !Number.isFinite(lat) ||
-        !Number.isFinite(lng)
-      ){
-        return;
-      }
-
-      if(!kelompok[id]){
-        kelompok[id]=[];
-      }
-
-      kelompok[id].push([
-        lat,
-        lng
-      ]);
-
+    // Riwayat GPS bukan rute jalan; jangan sambungkan titik-titik lama.
+    Object.keys(routes).forEach(id=>{
+      if(map.hasLayer(routes[id]))map.removeLayer(routes[id]);
+      delete routes[id];
     });
-
-    Object.keys(kelompok).forEach(id=>{
-
-      if(routes[id]){
-
-        routes[id].setLatLngs(
-          kelompok[id]
-        );
-
-      }else{
-
-        routes[id]=L.polyline(
-          kelompok[id],
-          {
-            weight:4
-          }
-        ).addTo(map);
-
-      }
-
-    });
-
   }
 
   const panel=
@@ -2673,7 +2603,7 @@ pilihan.innerHTML=`
     .getElementById("buyerKelilingSeller")
     .addEventListener(
       "change",
-      function(){
+      async function(){
 
         penjualDipilih=this.value;
 loadBuyerKelilingProducts(penjualDipilih);
@@ -2697,61 +2627,38 @@ loadBuyerKelilingProducts(penjualDipilih);
 
         });
 
-        Object.keys(routes).forEach(id=>{
-
-          const tampil=
-            penjualDipilih==="semua" ||
-            String(id)===String(penjualDipilih);
-
-          if(tampil){
-
-            routes[id].addTo(map);
-
-          }else{
-
-            map.removeLayer(
-              routes[id]
-            );
-
-          }
-
-        });
-
-               updateMarkers();
+        await updateMarkers();
         updateRoutes();
 
         if(penjualDipilih!=="semua"){
-
-          const marker=markers[
-            String(penjualDipilih)
-          ];
-
+          const marker=markers[String(penjualDipilih)];
           if(marker){
-
-            map.flyTo(
-              marker.getLatLng(),
-              16,
-              {
-                animate:true,
-                duration:1
-              }
-            );
-
+            map.flyTo(marker.getLatLng(),16,{animate:true,duration:1});
             marker.openPopup();
-
+          }else{
+            toast("Lokasi penjual belum tersedia.");
           }
-
+        }else{
+          const visible=Object.keys(markers)
+            .filter(id=>map.hasLayer(markers[id]))
+            .map(id=>markers[id].getLatLng());
+          if(visible.length===1)map.setView(visible[0],15);
+          else if(visible.length>1)map.fitBounds(L.latLngBounds(visible).pad(0.18),{maxZoom:14});
         }
 
        }
     );
 
-  loadPenjual();
-  updateMarkers();
-  updateRoutes();
+  loadPenjual().then(async()=>{
+    await updateMarkers();
+    const visible=Object.keys(markers)
+      .filter(id=>map.hasLayer(markers[id]))
+      .map(id=>markers[id].getLatLng());
+    if(visible.length===1)map.setView(visible[0],15);
+    else if(visible.length>1)map.fitBounds(L.latLngBounds(visible).pad(0.18),{maxZoom:14});
+  });
 
   buyerKelilingMapTimers.push(setInterval(updateMarkers,5000));
-  buyerKelilingMapTimers.push(setInterval(updateRoutes,10000));
 
 }
 function renderShop(){products=branchProductsView();let q=(document.getElementById("search")?.value||"").toLowerCase(),cat=document.getElementById("catFilter")?.value||"";let a=products.filter(p=>p.aktif!==false&&(p.name||"").toLowerCase().includes(q)&&(!cat||p.category===cat));document.getElementById("shopProducts").innerHTML=a.length?a.map(p=>`<div class="product">${p.foto?`<img src="${p.foto}" alt="${p.name}" style="width:100%;height:150px;object-fit:cover;border-radius:12px;margin-bottom:8px">`:`<div class="emoji">${p.emoji||"🥦"}</div>`}<h3>${p.name}</h3><div class="price">${rp(p.price)} / ${p.unit||"kg"}</div><small>Stok: ${p.stock}</small>${p.package5k?`<div class="package">🎁 <b>Paket 5K: ${rp(5000)}</b><br></div>`:""}<button class="btn green add" onclick="add(${p.id},'normal')" ${p.stock<=0?"disabled":""}>+ Normal</button>${p.package5k?`<button class="btn light add" onclick="add(${p.id},'package')">+ Paket 5K</button>`:""}</div>`).join(""):`<div class="panel">Belum ada daftar barang.</div>`}
