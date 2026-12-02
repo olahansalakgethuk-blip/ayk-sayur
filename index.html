@@ -667,7 +667,7 @@ async function finishBuyerKelilingOrder(){
 }
 async function setKelilingOrderStatus(orderId,status){
  if(!currentKelilingSellerId||!currentKelilingToken)return toast("Sesi penjual tidak ditemukan");
- if(!["Sedang diproses","Selesai"].includes(status))return toast("Perubahan status tidak dikenal");
+ if(!["Sedang diproses","Siap diantar","Sedang diantar","Selesai"].includes(status))return toast("Perubahan status tidak dikenal");
  try{
   const response=await fetch("/api/keliling-actions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentKelilingToken},body:JSON.stringify({action:"order-status",orderId,status})});
   const result=await response.json().catch(()=>({}));
@@ -702,13 +702,7 @@ async function kelilingIncomingOrders(){
       <div style="margin-top:12px;padding:12px;background:#f5faf5;border-radius:10px">
       <label style="display:block;font-weight:bold;margin-bottom:7px">Ubah Status Pesanan</label>
       <select class="input" style="width:100%;padding:11px;border:1px solid #9bb99f;border-radius:8px" ${["Selesai","Dibatalkan","Menunggu konfirmasi pembayaran"].includes(o.status)?"disabled":""} onchange="if(this.value){setKelilingOrderStatus('${String(o.id).replace(/'/g,"\\\\'")}',this.value)}">
-        ${o.status==="Menunggu diproses"?'<option value="" selected>📋 Pilih status pesanan</option><option value="Sedang diproses">🔄 Sedang diproses</option>':""}
-        ${o.status==="Sedang diproses"?'<option value="" selected>📋 Pilih status pesanan</option><option value="Siap diantar">📦 Siap diantar</option>':""}
-        ${o.status==="Siap diantar"?'<option value="" selected>📋 Pilih status pesanan</option><option value="Sedang diantar">🛺 Sedang diantar</option>':""}
-        ${o.status==="Sedang diantar"?'<option value="" selected>📋 Pilih status pesanan</option><option value="Selesai">✅ Selesai</option>':""}
-        ${o.status==="Selesai"?'<option selected>✅ Selesai</option>':""}
-        ${o.status==="Dibatalkan"?'<option selected>✖ Dibatalkan</option>':""}
-        ${o.status==="Menunggu konfirmasi pembayaran"?'<option selected>💳 Menunggu konfirmasi pembayaran</option>':""}
+        ${(()=>{const steps=["Menunggu diproses","Sedang diproses","Siap diantar","Sedang diantar","Selesai"];const current=steps.indexOf(o.status||"Menunggu diproses");return steps.map((st,i)=>'<option value="'+st+'" '+(i===current?'selected':'')+' '+(i!==current+1?'disabled':'')+'>'+["📋","🔄","📦","🛺","✅"][i]+" "+st+"</option>").join("");})()}
       </select>
       ${(o.status||"Menunggu diproses")==="Menunggu diproses"?`<button class="btn light full" style="margin-top:8px" onclick="cancelKelilingOrder('${String(o.id).replace(/'/g,"\\\\'")}')">✖ BATALKAN & KEMBALIKAN STOK</button>`:""}
       </div>
