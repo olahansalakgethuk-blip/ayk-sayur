@@ -56,7 +56,7 @@ begin
       raise exception 'Jumlah atau produk tidak valid.';
     end if;
 
-    select s.stok, coalesce(s.harga_jual, p.harga), p.modal, p.nama
+    select s.stok, coalesce(s.harga_jual, p.harga), coalesce(s.harga_modal, p.modal), p.nama
       into v_stock, v_price, v_cost, v_name
     from stok_penjual_keliling s
     join produk p on p.id = s.produk_id and p.aktif = true
@@ -99,5 +99,5 @@ begin
 end;
 $$;
 
-revoke all on function public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) from public;
-grant execute on function public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) to anon, authenticated;
+revoke all on function public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) from public, anon, authenticated;
+grant execute on function public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) to service_role;
