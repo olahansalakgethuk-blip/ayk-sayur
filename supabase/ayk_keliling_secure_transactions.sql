@@ -59,17 +59,19 @@ end $$;
 
 create or replace function public.ayk_set_keliling_order_status(p_seller_id bigint,p_order_id text,p_status text)
 returns jsonb language plpgsql security definer set search_path=public
-as $$
+as $
 declare v_prev text;
 begin
   if p_status='Sedang diproses' then v_prev:='Menunggu diproses';
-  elsif p_status='Selesai' then v_prev:='Sedang diproses';
+  elsif p_status='Siap diantar' then v_prev:='Sedang diproses';
+  elsif p_status='Sedang diantar' then v_prev:='Siap diantar';
+  elsif p_status='Selesai' then v_prev:='Sedang diantar';
   else raise exception 'Status tidak diizinkan.'; end if;
   update pesanan set status=p_status
    where id=p_order_id and penjual_keliling_id=p_seller_id and status=v_prev;
   if not found then raise exception 'Pesanan tidak ditemukan atau status sudah berubah.'; end if;
   return jsonb_build_object('ok',true,'order_id',p_order_id,'status',p_status);
-end $$;
+end $;
 
 revoke all on function public.ayk_seller_sale(bigint,bigint,numeric,text) from public,anon,authenticated;
 revoke all on function public.ayk_cancel_keliling_order(bigint,text) from public,anon,authenticated;
