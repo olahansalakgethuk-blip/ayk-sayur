@@ -642,28 +642,23 @@ async function finishBuyerKelilingOrder(){
  }
 }
 async function setKelilingOrderStatus(orderId,status){
- if(!sbReady)return toast("Koneksi database belum tersedia");
- const statusSebelumnya=status==="Diproses"?"Menunggu diproses":status==="Selesai"?"Diproses":null;
- if(!statusSebelumnya)return toast("Perubahan status tidak dikenal");
- if(!currentKelilingSellerId)return toast("Sesi penjual tidak ditemukan");
+ if(!currentKelilingSellerId||!currentKelilingToken)return toast("Sesi penjual tidak ditemukan");
+ if(!["Diproses","Selesai"].includes(status))return toast("Perubahan status tidak dikenal");
  try{
-  const {data,error}=await sb.from("pesanan").update({status})
-   .eq("id",orderId).eq("penjual_keliling_id",currentKelilingSellerId)
-   .eq("status",statusSebelumnya).select("id").maybeSingle();
-  if(error)throw error;
-  if(!data)return toast("Pesanan tidak ditemukan atau status sudah berubah.");
-  toast(status==="Diproses"?"Pesanan mulai diproses":"Pesanan ditandai selesai");
-  await kelilingIncomingOrders();
+  const response=await fetch("/api/keliling-actions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentKelilingToken},body:JSON.stringify({action:"order-status",orderId,status})});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.ok)throw new Error(result.error||"Gagal mengubah status pesanan.");
+  toast(status==="Diproses"?"Pesanan mulai diproses":"Pesanan ditandai selesai");await kelilingIncomingOrders();
  }catch(e){console.error(e);toast("Gagal mengubah status: "+e.message);}
 }
 async function cancelKelilingOrder(orderId){
- if(!sbReady)return toast("Koneksi database belum tersedia");if(!confirm("Batalkan pesanan ini dan kembalikan stok barang?"))return;
+ if(!currentKelilingSellerId||!currentKelilingToken)return toast("Sesi penjual tidak ditemukan");
+ if(!confirm("Batalkan pesanan ini dan kembalikan stok barang?"))return;
  try{
-  const {data:order,error}=await sb.from("pesanan").update({status:"Dibatalkan"}).eq("id",orderId).eq("penjual_keliling_id",currentKelilingSellerId).eq("status","Menunggu diproses").select("id,items").maybeSingle();if(error)throw error;if(!order)return toast("Pesanan tidak lagi menunggu diproses; stok tidak diubah.");
-  const issues=[];for(const item of (order.items||[])){const {data:stock,error:readError}=await sb.from("stok_penjual_keliling").select("stok").eq("penjual_id",currentKelilingSellerId).eq("produk_id",item.id).maybeSingle();if(readError||!stock){issues.push(item.name||item.id);continue;}
-   const current=Number(stock.stok),qty=Number(item.qty||item.jumlah||0);const {data:updated,error:updateError}=await sb.from("stok_penjual_keliling").update({stok:current+qty}).eq("penjual_id",currentKelilingSellerId).eq("produk_id",item.id).eq("stok",current).select("stok").maybeSingle();if(updateError||!updated)issues.push(item.name||item.id);
-  }
-  toast(issues.length?"Pesanan dibatalkan, tetapi stok perlu dicek admin: "+issues.join(", "):"Pesanan dibatalkan dan stok dikembalikan.");await kelilingIncomingOrders();
+  const response=await fetch("/api/keliling-actions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentKelilingToken},body:JSON.stringify({action:"cancel-order",orderId})});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.ok)throw new Error(result.error||"Pembatalan gagal.");
+  toast("Pesanan dibatalkan dan stok dikembalikan secara atomik.");await kelilingIncomingOrders();
  }catch(e){console.error(e);toast("Pembatalan gagal: "+e.message);}
 }
 async function kelilingIncomingOrders(){
@@ -1510,7 +1505,7 @@ async function saveKelilingTransaction(){
  if(!Number.isSafeInteger(productId)||productId<=0)return toast("Produk belum dipilih");
  if(!Number.isFinite(qty)||qty<=0)return toast("Jumlah harus lebih dari 0");
  try{
-  const response=await fetch("/api/keliling-actions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+kelilingSessionToken},body:JSON.stringify({action:"seller-sale",productId,qty,payment})});
+  const response=await fetch("/api/keliling-actions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentKelilingToken},body:JSON.stringify({action:"seller-sale",productId,qty,payment})});
   const result=await response.json().catch(()=>({}));
   if(!response.ok||!result.ok)throw new Error(result.error||"Transaksi gagal disimpan.");
   toast("Transaksi berhasil disimpan");renderKelilingTransactions();
