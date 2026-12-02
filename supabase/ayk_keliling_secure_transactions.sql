@@ -1,14 +1,9 @@
 -- AYK SAYUR: transaksi kasir penjual keliling + pembatalan pesanan atomik.
 -- Jalankan setelah ayk_checkout_keliling.sql. Tidak menghapus data.
 
--- Checkout hanya boleh dipanggil API server dengan service role.
-DO $
-BEGIN
-  IF to_regprocedure('public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text)') IS NOT NULL THEN
-    EXECUTE 'REVOKE ALL ON FUNCTION public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) FROM PUBLIC, anon, authenticated';
-    EXECUTE 'GRANT EXECUTE ON FUNCTION public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) TO service_role';
-  END IF;
-END $body$;
+-- Jalankan file checkout terlebih dahulu; fungsi harus sudah ada.
+revoke all on function public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) from public, anon, authenticated;
+grant execute on function public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) to service_role;
 
 create or replace function public.ayk_seller_sale(
   p_seller_id bigint,
