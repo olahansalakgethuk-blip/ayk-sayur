@@ -93,6 +93,6 @@ export default async function handler(req,res){
     return json(res,400,{error:"Perintah tidak dikenal."});
   }catch(e){
     console.error("seller action",e);
-    return json(res,500,{error:"Gagal menyimpan data penjual."});
+    return json(res,500,{error:String(e?.message||"Gagal menyimpan data penjual.").slice(0,240)});
   }
 }
