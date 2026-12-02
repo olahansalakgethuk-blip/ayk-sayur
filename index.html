@@ -252,6 +252,7 @@ function aykOrderStatusLabel(status,courierStatus){
  if(courierStatus==="diantar")return "Sedang diantar";
  if(courierStatus==="diambil"&&status!=="Selesai")return "Siap diantar";
  if(status==="Diproses")return "Sedang diproses";
+ if(status==="Dikirim")return "Sedang diantar";
  return status||"Menunggu diproses";
 }
 function aykOrderStatusView(status,courierStatus){
@@ -268,7 +269,8 @@ async function syncCourierOrder(id,courierId,courierName,statusKurir){
     .update({
       kurir_id:courierId,
       kurir_nama:courierName,
-      status_kurir:statusKurir
+      status_kurir:statusKurir,
+      status:statusKurir==="diambil"?"Siap diantar":statusKurir==="diantar"?"Sedang diantar":statusKurir==="selesai"?"Selesai":undefined
     })
     .eq("id",id);
 
@@ -1717,7 +1719,8 @@ async function startCourierDelivery(id){
     if(sbReady){
       const {data,error}=await sb.from("pesanan")
         .update({
-          status_kurir:"diantar"
+          status_kurir:"diantar",
+          status:"Sedang diantar"
         })
         .eq("id",id)
         .eq("kurir_id",currentCourierId)
@@ -2959,7 +2962,8 @@ async function checkBuyerOrders(){
         total:Number(o.total||0),profit:Number(o.profit||0),items:o.items||[],
         payment:o.metode_pembayaran,status:o.status,proof:o.bukti_pembayaran||"",
         branchId:o.cabang_id||"pusat",branchName:o.cabang_nama||branchName(o.cabang_id||"pusat"),
-        latitude:o.latitude==null?null:Number(o.latitude),longitude:o.longitude==null?null:Number(o.longitude)
+        latitude:o.latitude==null?null:Number(o.latitude),longitude:o.longitude==null?null:Number(o.longitude),
+        courierStatus:o.status_kurir||"menunggu_kurir"
       }));
     }
     const normalize=value=>{
@@ -4046,7 +4050,7 @@ function printProfitReport(){const os=orders.filter(o=>adminMode==='pusat'||Stri
 
 
 function renderAdminOrders(){
-  return orders.filter(o=>adminMode==="pusat"||String(o.branchId||"pusat")===String(currentBranchId)).map(o=>`<div class="panel"><b>${o.id}</b><br><small>${o.date}</small><br>🏪 <b>${o.branchName||branchName(o.branchId)}</b><p>${o.items.map(i=>i.name+" ×"+i.qty+(i.package?" 🎁5K":"")+((i.stockBefore!=null)?`<br><small>📦 Stok: ${i.stockBefore} → ${i.stockAfter} · Terjual: ${i.qty}</small>`:"")).join(", ")}</p><small>Subtotal: ${rp(o.subtotal||o.total)} · Ongkir: ${rp(o.shipping||0)}</small><br><b>${rp(o.total)}</b><br>💳 ${o.payment||"COD"} · <b>${o.status||"Menunggu diproses"}</b><br>${o.name} · ${o.phone}<br>🚚 Kurir: <b>${o.courierName||"Belum diambil"}</b> · 📌 <b>${o.courierStatus==="menunggu_kurir"?"Menunggu Kurir":o.courierStatus==="diambil"?"Sudah Diambil":o.courierStatus==="diantar"?"Sedang Diantar":o.courierStatus==="selesai"?"Selesai":o.courierStatus}</b><br><small>${o.address}</small><br><a href="https://wa.me/${String(o.phone||"").replace(/\D/g,"").replace(/^0/,"62")}?text=${encodeURIComponent("Halo "+(o.name||"")+", ini AYK SAYUR terkait pesanan "+o.id)}" target="_blank"><button class="btn light" style="margin-top:6px">💬 WhatsApp</button></a> <button class="btn light" style="margin-top:6px" onclick="printOrder('${o.id}')">🖨️ Cetak</button>${o.latitude&&o.longitude?`<br><a href="https://www.google.com/maps/dir/?api=1&destination=${o.latitude},${o.longitude}" target="_blank"><button class="btn light" style="margin-top:6px">🗺️ Antar / Buka Rute</button></a>`:`<br><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(o.address||"")}" target="_blank"><button class="btn light" style="margin-top:6px">🗺️ Antar / Buka Rute</button></a>`}${o.proof?`<p><a href="${o.proof}" target="_blank"><button class="btn light">📷 Lihat Bukti</button></a></p>`:""}<div style="margin-top:8px"><select class="input" onchange="setStatus('${o.id}',this.value)"><option ${o.status==="Menunggu diproses"?"selected":""}>Menunggu diproses</option><option ${o.status==="Menunggu konfirmasi pembayaran"?"selected":""}>Menunggu konfirmasi pembayaran</option><option ${o.status==="Dibayar"?"selected":""}>Dibayar</option><option ${o.status==="Diproses"?"selected":""}>Diproses</option><option ${o.status==="Dikirim"?"selected":""}>Dikirim</option><option ${o.status==="Selesai"?"selected":""}>Selesai</option><option ${o.status==="Ditolak"?"selected":""}>Ditolak</option><option ${o.status==="Dibatalkan"?"selected":""}>Dibatalkan</option></select></div></div>`).join("")||"<div class='panel'>Belum ada pesanan.</div>";
+  return orders.filter(o=>adminMode==="pusat"||String(o.branchId||"pusat")===String(currentBranchId)).map(o=>`<div class="panel"><b>${o.id}</b><br><small>${o.date}</small><br>🏪 <b>${o.branchName||branchName(o.branchId)}</b><p>${o.items.map(i=>i.name+" ×"+i.qty+(i.package?" 🎁5K":"")+((i.stockBefore!=null)?`<br><small>📦 Stok: ${i.stockBefore} → ${i.stockAfter} · Terjual: ${i.qty}</small>`:"")).join(", ")}</p><small>Subtotal: ${rp(o.subtotal||o.total)} · Ongkir: ${rp(o.shipping||0)}</small><br><b>${rp(o.total)}</b><br>💳 ${o.payment||"COD"} · ${aykOrderStatusView(o.status,o.courierStatus)}<br>${o.name} · ${o.phone}<br>🚚 Kurir: <b>${o.courierName||"Belum diambil"}</b> · 📌 <b>${o.courierStatus==="menunggu_kurir"?"Menunggu Kurir":o.courierStatus==="diambil"?"Sudah Diambil":o.courierStatus==="diantar"?"Sedang Diantar":o.courierStatus==="selesai"?"Selesai":o.courierStatus}</b><br><small>${o.address}</small><br><a href="https://wa.me/${String(o.phone||"").replace(/\D/g,"").replace(/^0/,"62")}?text=${encodeURIComponent("Halo "+(o.name||"")+", ini AYK SAYUR terkait pesanan "+o.id)}" target="_blank"><button class="btn light" style="margin-top:6px">💬 WhatsApp</button></a> <button class="btn light" style="margin-top:6px" onclick="printOrder('${o.id}')">🖨️ Cetak</button>${o.latitude&&o.longitude?`<br><a href="https://www.google.com/maps/dir/?api=1&destination=${o.latitude},${o.longitude}" target="_blank"><button class="btn light" style="margin-top:6px">🗺️ Antar / Buka Rute</button></a>`:`<br><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(o.address||"")}" target="_blank"><button class="btn light" style="margin-top:6px">🗺️ Antar / Buka Rute</button></a>`}${o.proof?`<p><a href="${o.proof}" target="_blank"><button class="btn light">📷 Lihat Bukti</button></a></p>`:""}<div style="margin-top:8px"><select class="input" onchange="setStatus('${o.id}',this.value)"><option ${o.status==="Menunggu konfirmasi pembayaran"?"selected":""}>Menunggu konfirmasi pembayaran</option><option ${o.status==="Menunggu diproses"?"selected":""}>Menunggu diproses</option><option ${o.status==="Sedang diproses"||o.status==="Diproses"?"selected":""}>Sedang diproses</option><option ${o.status==="Siap diantar"?"selected":""}>Siap diantar</option><option ${o.status==="Sedang diantar"||o.status==="Dikirim"?"selected":""}>Sedang diantar</option><option ${o.status==="Selesai"?"selected":""}>Selesai</option><option ${o.status==="Ditolak"?"selected":""}>Ditolak</option><option ${o.status==="Dibatalkan"?"selected":""}>Dibatalkan</option></select></div></div>`).join("")||"<div class='panel'>Belum ada pesanan.</div>";
 }
 
 function printOrder(id){
