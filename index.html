@@ -706,9 +706,14 @@ async function finishBuyerKelilingOrder(){
  const address=[detail,"RT "+rt+"/RW "+rw,"Desa "+village,"Kecamatan "+district,"Kabupaten/Kota "+regency,"Provinsi "+province].filter(Boolean).join(", ");
  const sellerId=buyerKelilingCartSellerId,items=Object.values(buyerKelilingCart);
  if(!sellerId||!items.length)return toast("Pilih penjual dan barang terlebih dahulu");
- if(btn){btn.disabled=true;btn.textContent="🔎 Mencari alamat...";}
+ if(btn){btn.disabled=true;btn.textContent="📍 Mengambil lokasi GPS...";}
  try{
-  const coords=await cariKoordinatAlamatPesanan(village,district,regency,province);
+  if(!navigator.geolocation)throw new Error("GPS tidak didukung perangkat ini.");
+  const coords=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(
+   pos=>resolve({latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy}),
+   err=>reject(new Error(err.code===1?"Izinkan akses lokasi/GPS pada browser untuk membuat pesanan.":err.code===3?"GPS terlalu lama merespons. Aktifkan lokasi lalu coba lagi.":"Lokasi GPS tidak dapat dibaca. Periksa pengaturan lokasi perangkat.")),
+   {enableHighAccuracy:true,timeout:20000,maximumAge:0}
+  ));
   buyerKelilingLatitude=coords.latitude;buyerKelilingLongitude=coords.longitude;
   if(btn)btn.textContent="⏳ Mengirim pesanan...";
   const response=await fetch("/api/keliling-checkout",{
@@ -777,15 +782,16 @@ async function kelilingIncomingOrders(){
     </div>`).join(""):"<div class='panel'>Belum ada pesanan masuk.</div>";
     const points=orders.filter(o=>Number.isFinite(Number(o.latitude))&&Number.isFinite(Number(o.longitude))&&o.latitude!==null&&o.longitude!==null);
     if(typeof L==="undefined"){document.getElementById("kelilingOrdersMap").innerHTML="Peta tidak dapat dimuat." ;return;}
-    const center=points.length?[Number(points[0].latitude),Number(points[0].longitude)]:[-7.8,110.36];
+    const latest=points[0]||null;
+    const center=latest?[Number(latest.latitude),Number(latest.longitude)]:[-7.8,110.36];
     kelilingOrderMarkers={};
-    const map=L.map("kelilingOrdersMap").setView(center,points.length?14:10);
+    const map=L.map("kelilingOrdersMap").setView(center,latest?17:10);
     kelilingOrdersMapInstance=map;
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap"}).addTo(map);
     const redIcon=L.divIcon({className:"",html:'<div style="width:20px;height:20px;background:#e53935;border:3px solid white;border-radius:50%;box-shadow:0 1px 6px #555"></div>',iconSize:[26,26],iconAnchor:[13,13]});
-    const bounds=[];
-    points.forEach(o=>{const p=[Number(o.latitude),Number(o.longitude)];bounds.push(p);const marker=L.marker(p,{icon:redIcon}).addTo(map).bindPopup("<b>🔴 Pesanan #"+o.id+"</b><br>"+(o.nama_pelanggan||"Pembeli")+"<br>"+(o.alamat||""));kelilingOrderMarkers[String(o.id)]=marker;marker.on("click",()=>{map.flyTo(p,17,{duration:1});});});
-    if(bounds.length>1)map.fitBounds(bounds,{padding:[25,25]});
+    points.forEach(o=>{const p=[Number(o.latitude),Number(o.longitude)];const marker=L.marker(p,{icon:redIcon}).addTo(map).bindPopup("<b>🔴 Pesanan #"+o.id+"</b><br>"+(o.nama_pelanggan||"Pembeli")+"<br>"+(o.alamat||""));kelilingOrderMarkers[String(o.id)]=marker;marker.on("click",()=>{map.flyTo(p,17,{duration:1});});});
+    // Fokus peta ke pesanan terbaru; jangan fitBounds semua pesanan karena membuat peta menjauh.
+    if(latest){map.setView(center,17);setTimeout(()=>kelilingOrderMarkers[String(latest.id)]?.openPopup(),500);}
     if(!points.length)document.getElementById("kelilingOrdersMap").insertAdjacentHTML("afterend",'<p style="color:#a33">Belum ada titik lokasi. Pesanan baru harus dikirim setelah pembeli menekan “Ambil Titik Lokasi Saya”.</p>');
     setTimeout(()=>map.invalidateSize(),250);
   }catch(e){const box=document.getElementById("kelilingIncomingList");if(box)box.innerHTML="Gagal memuat pesanan: "+e.message;}
