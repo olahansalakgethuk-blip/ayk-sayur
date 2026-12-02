@@ -3365,7 +3365,7 @@ Hapus
 
       <div class="panel">
         <b>🛺 Daftar Penjual Keliling</b>
-
+        <div id="adminKelilingSellerList">
         ${kelilingSellers.map(k=>`
           <div class="panel">
 
@@ -3396,10 +3396,39 @@ Hapus
 
           </div>
         `).join("")||"<p>Belum ada penjual keliling.</p>"}
-
+        </div>
       </div>
     `;
 
+    // Ambil ulang daftar langsung dari Supabase saat tab Admin dibuka.
+    if(sbReady){
+      (async()=>{
+        const {data,error}=await sb.from("penjual_keliling")
+          .select("id,nama,whatsapp,username,wilayah,aktif,created_at,cabang_id")
+          .order("id");
+        if(error){
+          console.error("Gagal memuat daftar penjual keliling admin:",error);
+          const box=document.getElementById("adminKelilingSellerList");
+          if(box)box.innerHTML="<p>Gagal memuat daftar penjual. Periksa koneksi atau izin database.</p>";
+          return;
+        }
+        kelilingSellers=data||[];
+        localStorage.setItem("aykKelilingSellers",JSON.stringify(kelilingSellers));
+        const box=document.getElementById("adminKelilingSellerList");
+        if(box)box.innerHTML=kelilingSellers.map(k=>`
+          <div class="panel">
+            <b>🛺 ${k.nama}</b><br>
+            <small>WhatsApp: ${k.whatsapp||"-"}</small><br>
+            <small>Username: ${k.username||"-"}</small><br>
+            <small>Wilayah: ${k.wilayah||"Belum diatur"}</small><br>
+            <button class="btn light" style="margin:6px 0" onclick="editKelilingSellerWilayah('${String(k.id).replace(/'/g,"\\'")}')">📍 Ubah Wilayah</button><br>
+            <small>Asal kulakan: ${branchName(k.cabang_id||"pusat")}</small><br>
+            <small>Status: ${k.aktif?"Aktif":"Nonaktif"}</small><br>
+            <button class="btn light" onclick="toggleKelilingSeller(${k.id})">${k.aktif?"🔴 Nonaktifkan":"🟢 Aktifkan"}</button>
+          </div>
+        `).join("")||"<p>Belum ada penjual keliling.</p>";
+      })();
+    }
     setTimeout(initAdminKelilingMap,100);
   }else if(which==="report"){
     renderAdminReport(c);
