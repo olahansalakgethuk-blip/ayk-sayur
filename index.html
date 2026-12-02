@@ -699,9 +699,16 @@ async function kelilingIncomingOrders(){
       <p>📍 ${o.alamat||"-"}</p>${aykKelilingOrderStatusView(o.status)}
       ${(o.items||[]).map(x=>`<div>${x.name||x.nama||"Barang"} × ${x.qty||x.jumlah||0} — ${rp(Number(x.price||0)*Number(x.qty||x.jumlah||0))}</div>`).join("")}
       <hr><b>Total: ${rp(Number(o.total||0))}</b>
-      <div style="margin-top:12px">
-      ${(o.status||"Menunggu diproses")==="Menunggu diproses"?`<button class="btn green full" onclick="setKelilingOrderStatus('${String(o.id).replace(/'/g,"\\'")}','Sedang diproses')">✅ PROSES PESANAN</button><button class="btn light full" style="margin-top:6px" onclick="cancelKelilingOrder('${String(o.id).replace(/'/g,"\\'")}')">✖ BATALKAN & KEMBALIKAN STOK</button>`: ""}
-      ${o.status==="Sedang diproses"?`<button class="btn green full" onclick="setKelilingOrderStatus('${String(o.id).replace(/'/g,"\\'")}','Selesai')">🏁 PESANAN SELESAI</button>`:""}
+      <div style="margin-top:12px;padding:12px;background:#f5faf5;border-radius:10px">
+      <label style="display:block;font-weight:bold;margin-bottom:7px">Ubah Status Pesanan</label>
+      <select class="input" style="width:100%;padding:11px;border:1px solid #9bb99f;border-radius:8px" ${o.status==="Selesai"||o.status==="Dibatalkan"||o.status==="Menunggu konfirmasi pembayaran"?"disabled":""} onchange="if(this.value){setKelilingOrderStatus('${String(o.id).replace(/'/g,"\\\\'")}',this.value)}">
+        ${(o.status||"Menunggu diproses")==="Menunggu diproses"?'<option value="" selected>📋 Pilih status pesanan</option><option value="Menunggu diproses" disabled>Menunggu diproses</option><option value="Sedang diproses">🔄 Sedang diproses</option>':""}
+        ${o.status==="Sedang diproses"?'<option value="" selected>📋 Pilih status pesanan</option><option value="Sedang diproses" disabled>Sedang diproses</option><option value="Selesai">✅ Selesai</option>':""}
+        ${o.status==="Selesai"?'<option selected>✅ Selesai</option>':""}
+        ${o.status==="Dibatalkan"?'<option selected>✖ Dibatalkan</option>':""}
+        ${o.status==="Menunggu konfirmasi pembayaran"?'<option selected>💳 Menunggu konfirmasi pembayaran</option>':""}
+      </select>
+      ${(o.status||"Menunggu diproses")==="Menunggu diproses"?`<button class="btn light full" style="margin-top:8px" onclick="cancelKelilingOrder('${String(o.id).replace(/'/g,"\\\\'")}')">✖ BATALKAN & KEMBALIKAN STOK</button>`:""}
       </div>
     </div>`).join(""):"<div class='panel'>Belum ada pesanan masuk.</div>";
     const points=orders.filter(o=>Number.isFinite(Number(o.latitude))&&Number.isFinite(Number(o.longitude))&&o.latitude!==null&&o.longitude!==null);
