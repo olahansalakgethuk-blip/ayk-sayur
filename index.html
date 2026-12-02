@@ -2297,6 +2297,16 @@ function buyerKelilingMap(){
           yang sedang berjualan.
         </p>
 
+        <label for="buyerKelilingSeller" style="display:block;margin:12px 0 6px">
+          <b>🛺 Pilih Penjual Keliling</b>
+        </label>
+        <select id="buyerKelilingSeller" class="input" style="width:100%;margin-bottom:10px">
+          <option value="">⏳ Memuat daftar penjual...</option>
+        </select>
+        <div id="buyerKelilingSellerMessage" style="margin:6px 0 12px"></div>
+        <div id="buyerKelilingProducts" style="margin-bottom:14px">
+          <p>Pilih penjual untuk melihat barang yang dibawa.</p>
+        </div>
         <div id="buyerKelilingMap"
              style="
                height:450px;
@@ -2370,17 +2380,14 @@ function initBuyerKelilingMap(){
 
     penjualList=data||[];
 console.log("DATA PENJUAL:", penjualList);
-    const pilih=document.getElementById(
-      "buyerKelilingSeller"
-    );
-
-    if(!pilih){
-      return;
-    }
+    if(!pilih)return;
+    if(message)message.textContent=penjualList.length
+      ? "Pilih nama penjual untuk melihat posisi dan stok barang."
+      : "Belum ada penjual keliling aktif. Admin perlu mengaktifkan atau menambahkan penjual.";
 
     pilih.innerHTML=`
-      <option value="semua">
-        🛺 Semua Penjual Keliling
+      <option value="">
+        ${penjualList.length?"-- Pilih penjual keliling --":"Belum ada penjual aktif"}
       </option>
       ${
         penjualList.map(p=>`
@@ -2552,52 +2559,9 @@ async function loadBuyerKelilingProducts(penjualId){
     });
   }
 
-  const panel=
-    mapBox.parentElement;
-
-  const pilihan=document.createElement("div");
-
-  pilihan.style.marginBottom="12px";
-
-  
-pilihan.innerHTML=`
-
-  <label>
-    <b>🛺 Pilih Penjual Keliling</b>
-  </label>
-
-  <select
-    id="buyerKelilingSeller"
-    class="input"
-    style="margin-top:6px"
-  >
-    <option value="semua">
-      ⏳ Memuat penjual...
-    </option>
-  </select>
-
-  <small>
-    Pilih penjual untuk melihat lokasi dan barang yang dibawa.
-  </small>
-
-  <div
-    id="buyerKelilingProducts"
-    style="margin-top:15px"
-  >
-    <p>Silakan pilih penjual keliling.</p>
-  </div>
-<div id="buyerKelilingCartBox" class="panel" style="margin-top:15px">
-  <h3>🛒 Keranjang Belanja</h3>
-  <div id="buyerKelilingCart">
-    Belum ada barang dipilih.
-  </div>
-</div>
-`;
-
-  panel.insertBefore(
-    pilihan,
-    mapBox
-  );
+  const pilih=document.getElementById("buyerKelilingSeller");
+  const message=document.getElementById("buyerKelilingSellerMessage");
+  if(!pilih)return;
 
   document
     .getElementById("buyerKelilingSeller")
@@ -2606,12 +2570,15 @@ pilihan.innerHTML=`
       async function(){
 
         penjualDipilih=this.value;
-loadBuyerKelilingProducts(penjualDipilih);
+        if(!penjualDipilih){
+          const productsBox=document.getElementById("buyerKelilingProducts");
+          if(productsBox)productsBox.innerHTML="<p>Belum ada penjual yang dipilih.</p>";
+          return;
+        }
+        loadBuyerKelilingProducts(penjualDipilih);
         Object.keys(markers).forEach(id=>{
 
-          const tampil=
-            penjualDipilih==="semua" ||
-            String(id)===String(penjualDipilih);
+          const tampil=String(id)===String(penjualDipilih);
 
           if(tampil){
 
@@ -2630,7 +2597,7 @@ loadBuyerKelilingProducts(penjualDipilih);
         await updateMarkers();
         updateRoutes();
 
-        if(penjualDipilih!=="semua"){
+        if(penjualDipilih){
           const marker=markers[String(penjualDipilih)];
           if(marker){
             map.flyTo(marker.getLatLng(),16,{animate:true,duration:1});
@@ -2651,11 +2618,9 @@ loadBuyerKelilingProducts(penjualDipilih);
 
   loadPenjual().then(async()=>{
     await updateMarkers();
-    const visible=Object.keys(markers)
-      .filter(id=>map.hasLayer(markers[id]))
-      .map(id=>markers[id].getLatLng());
-    if(visible.length===1)map.setView(visible[0],15);
-    else if(visible.length>1)map.fitBounds(L.latLngBounds(visible).pad(0.18),{maxZoom:14});
+    const ids=Object.keys(markers);
+    if(ids.length===1)map.setView(markers[ids[0]].getLatLng(),15);
+    else if(ids.length>1)map.fitBounds(L.latLngBounds(ids.map(id=>markers[id].getLatLng())).pad(0.18),{maxZoom:14});
   });
 
   buyerKelilingMapTimers.push(setInterval(updateMarkers,5000));
