@@ -1503,115 +1503,18 @@ async function renderKelilingTransactions(){
 
 }
 async function saveKelilingTransaction(){
-
-  if(!currentKelilingSellerId){
-    toast("Penjual keliling belum login");
-    return;
-  }
-
-  const productId =
-    document.getElementById("kelilingTransactionProduct").value;
-
-  const qty =
-    parseFloat(
-      document.getElementById("kelilingTransactionQty").value
-    ) || 0;
-
-  const payment =
-    document.getElementById("kelilingTransactionPayment").value;
-
-  if(!productId){
-    toast("Produk belum dipilih");
-    return;
-  }
-
-  if(qty<=0){
-    toast("Jumlah harus lebih dari 0");
-    return;
-  }
-
-  const product =
-    products.find(
-      p=>String(p.id)===String(productId)
-    );
-
-  if(!product){
-    toast("Produk tidak ditemukan");
-    return;
-  }
-
-  try{
-
-    const {data:stockData,error:stockError}=await sb
-      .from("stok_penjual_keliling")
-      .select("stok,harga_jual")
-      .eq("penjual_id",currentKelilingSellerId)
-      .eq("produk_id",product.id)
-      .maybeSingle();
-
-    if(stockError)throw stockError;
-
-    if(!stockData){
-      toast("Produk belum diatur di stok penjual keliling");
-      return;
-    }
-
-    const stokTersedia=Number(stockData.stok)||0;
-    const harga=stockData.harga_jual==null?Number(product.price||0):Number(stockData.harga_jual);
-
-    if(harga<=0){
-      toast("Harga jual keliling belum diatur");
-      return;
-    }
-
-    if(qty>stokTersedia){
-      toast("Stok tidak mencukupi");
-      return;
-    }
-
- const total=harga*qty;
-
-const stokBaru=stokTersedia-qty;
-
-const {error}=await sb
-  .from("transaksi_penjual_keliling")
-      .insert({
-       penjual_id:currentKelilingSellerId,
-produk_id:product.id,
-jumlah:qty,
-harga:harga,
-total:total,
-keuntungan:(harga-Number(product.cost||0))*qty,
-pembayaran:payment,
-       cabang_id:kelilingSellers.find(k=>String(k.id)===String(currentKelilingSellerId))?.cabang_id||"pusat",
-       cabang_nama:branchName(kelilingSellers.find(k=>String(k.id)===String(currentKelilingSellerId))?.cabang_id||"pusat")
-      });
-
-       if(error)throw error;
-
-    const {error:stockUpdateError}=await sb
-      .from("stok_penjual_keliling")
-      .update({
-        stok:stokBaru
-      })
-      .eq("penjual_id",currentKelilingSellerId)
-      .eq("produk_id",product.id);
-
-    if(stockUpdateError)throw stockUpdateError;
-
-    toast("Transaksi berhasil disimpan");
-
-    renderKelilingTransactions();
-
-  }catch(e){
-
-    toast(
-      "Gagal menyimpan transaksi: "
-      +e.message
-    );
-
-  }
-
+ if(!currentKelilingSellerId)return toast("Penjual keliling belum login");
+ const productId=Number(document.getElementById("kelilingTransactionProduct")?.value);
+ const qty=Number(document.getElementById("kelilingTransactionQty")?.value)||0;
+ const payment=document.getElementById("kelilingTransactionPayment")?.value;
+ if(!Number.isSafeInteger(productId)||productId<=0)return toast("Produk belum dipilih");
+ if(!Number.isFinite(qty)||qty<=0)return toast("Jumlah harus lebih dari 0");
+ try{
+  const response=await fetch("/api/keliling-actions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+kelilingSessionToken},body:JSON.stringify({action:"seller-sale",productId,qty,payment})});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.ok)throw new Error(result.error||"Transaksi gagal disimpan.");
+  toast("Transaksi berhasil disimpan");renderKelilingTransactions();
+ }catch(e){console.error(e);toast("Gagal menyimpan transaksi: "+e.message);}
 }
 function courierApp(){
   document.getElementById("app").innerHTML=`
