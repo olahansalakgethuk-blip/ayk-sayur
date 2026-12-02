@@ -2,8 +2,13 @@
 -- Jalankan setelah ayk_checkout_keliling.sql. Tidak menghapus data.
 
 -- Checkout hanya boleh dipanggil API server dengan service role.
-revoke execute on function public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) from anon, authenticated, public;
-grant execute on function public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) to service_role;
+DO $
+BEGIN
+  IF to_regprocedure('public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) FROM PUBLIC, anon, authenticated';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) TO service_role';
+  END IF;
+END $;
 
 create or replace function public.ayk_seller_sale(
   p_seller_id bigint,
@@ -24,7 +29,7 @@ begin
   end if;
   select cabang_id into v_branch from penjual_keliling where id=p_seller_id and aktif=true for share;
   if not found then raise exception 'Penjual tidak aktif.'; end if;
-  select s.stok,coalesce(s.harga_jual,p.harga),p.modal,p.nama
+  select s.stok,coalesce(s.harga_jual,p.harga),coalesce(s.harga_modal,p.modal),p.nama
     into v_stock,v_price,v_cost,v_name
     from stok_penjual_keliling s join produk p on p.id=s.produk_id and p.aktif=true
    where s.penjual_id=p_seller_id and s.produk_id=p_product_id for update of s;
