@@ -8,7 +8,7 @@ BEGIN
     EXECUTE 'REVOKE ALL ON FUNCTION public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) FROM PUBLIC, anon, authenticated';
     EXECUTE 'GRANT EXECUTE ON FUNCTION public.ayk_checkout_keliling(bigint,text,text,text,text,double precision,double precision,jsonb,text) TO service_role';
   END IF;
-END $;
+END $body$;
 
 create or replace function public.ayk_seller_sale(
   p_seller_id bigint,
