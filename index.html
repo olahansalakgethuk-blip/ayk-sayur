@@ -2911,8 +2911,80 @@ function showPayInfo(){let m=document.getElementById("payMethod")?.value,e=docum
 async function finishOrder(){let n=document.getElementById("bn").value.trim(),p=document.getElementById("bp").value.trim(),a=document.getElementById("ba").value.trim(),method=document.getElementById("payMethod").value,file=document.getElementById("proof").files[0];if(!n||!p||!a)return toast("Lengkapi data pembeli");if(!Object.keys(cart).length)return toast("Keranjang kosong");if(method!=="COD"&&!file)return toast("Upload bukti pembayaran");let sub=getCartSubtotal();let ship=await calculateShippingFromAddress(a);if(!ship)return toast("Alamat pengiriman tidak ditemukan");let shippingResult=getShippingByDistance(sub);if(shippingResult.fee===null)return toast("Ongkir belum bisa dihitung dari alamat");let ongkir=shippingResult.fee,zone=shippingResult.distance===null?"gratis":shippingResult.distance<=3?"z1":shippingResult.distance<=7?"z2":shippingResult.distance<=15?"z3":"z4",saveOrder=async(proof)=>{let profit=0,items=[];for(let x of cartLines()){let stockNeed=x.q,p=x.p;if(p.stock<stockNeed)return toast("Stok tidak cukup: "+p.name);let stockBefore=p.stock;p.stock-=stockNeed;let stockAfter=p.stock;let cost=p.cost||0;if(x.type==="package"){let u=(p.packageUnit||"").toLowerCase();let m=u.match(/([0-9]+(?:\.[0-9]+)?)\s*gram/);if(m&&(String(p.unit||"").toLowerCase()==="kg")){cost=cost*(parseFloat(m[1])/1000)}else if(m&&String(p.unit||"").toLowerCase()==="gram"){cost=cost*(parseFloat(m[1])/1000)}else{cost=cost} }profit+=(x.price-cost)*x.q;items.push({id:p.id,name:p.name,qty:x.q,type:x.type,price:x.price,cost:cost,package:x.type==="package",packageUnit:x.packageUnit||"",stockBefore:stockBefore,stockAfter:stockAfter})}let status=method==="COD"?"Menunggu diproses":"Menunggu konfirmasi pembayaran";let o={id:"AYK-"+Date.now().toString().slice(-6),date:new Date().toLocaleString("id-ID"),name:n,phone:p,address:a,branchId:currentBranchId,branchName:branchName(currentBranchId),latitude:parseFloat(document.getElementById("bLat")?.value||"")||null,longitude:parseFloat(document.getElementById("bLng")?.value||"")||null,subtotal:sub,shipping:ongkir,shippingZone:zone,total:sub+ongkir,profit,items,payment:method,status,proof:proof||""};try{if(sbReady){for(let x of cartLines()) await syncProductForCurrentBranch(x.p);await syncOrder(o)}orders.unshift(o);cart={};save();document.getElementById("cartModal").remove();renderShop();toast(sbReady?"Pesanan tersimpan online":"Pesanan berhasil dibuat")}catch(e){console.error(e);toast("Gagal menyimpan online: "+e.message);await loadOnlineData()}};if(file){let r=new FileReader();r.onload=()=>saveOrder(r.result);r.readAsDataURL(file)}else saveOrder("")}
 async function cancelBuyerOrder(id){let o=orders.find(x=>x.id===id);if(!o)return;if(o.status!=="Menunggu diproses"){return toast("Pesanan sudah diproses dan tidak dapat dibatalkan")};if(!confirm("Batalkan pesanan "+id+"? Stok akan dikembalikan."))return;try{for(let i of (o.items||[])){let p=products.find(x=>String(x.id)===String(i.id));if(!p){p=products.find(x=>x.name===i.name)}if(p){p.stock=Number(p.stock||0)+Number(i.qty||0);if(sbReady)await syncProductForCurrentBranch(p)}}o.status="Dibatalkan";save();if(sbReady){await syncOrderStatus(id,"Dibatalkan")}toast("Pesanan dibatalkan dan stok dikembalikan");if(document.getElementById("buyerOrders")){document.getElementById("buyerOrders").remove();showBuyerOrders()}if(role==="admin")adminPage("orders",document.querySelectorAll(".tab")[2])}catch(e){console.error(e);toast("Gagal membatalkan pesanan: "+e.message);await loadOnlineData()}}
 function showBuyerOrders(){
-  document.body.insertAdjacentHTML("beforeend",`<div class="modal-bg" id="buyerOrders"><div class="modal"><button class="close" onclick="document.getElementById('buyerOrders').remove()">×</button><h2>📦 Pesanan Saya</h2><p><small>Masukkan nomor WhatsApp yang dipakai saat checkout agar pesanan hanya menampilkan milik Anda.</small></p><input id="myPhone" class="input" placeholder="Nomor WhatsApp" oninput="renderBuyerOrders()"><div id="myOrderList"><p>Masukkan nomor WhatsApp.</p></div></div></div>`);document.getElementById("buyerOrders").style.display="block"}
-function renderBuyerOrders(){let phone=(document.getElementById("myPhone")?.value||"").replace(/\D/g,"");let list=document.getElementById("myOrderList");if(!list)return;if(phone.length<6){list.innerHTML="<p>Masukkan nomor WhatsApp.</p>";return}let mine=orders.filter(o=>(o.phone||"").replace(/\D/g,"")===phone).slice(0,20);list.innerHTML=mine.map(o=>{let map=o.latitude&&o.longitude?`<a href="https://www.google.com/maps?q=${o.latitude},${o.longitude}" target="_blank"><button class="btn light">📍 Lokasi</button></a>`:"";return `<div class="panel"><b>${o.id}</b><br><small>${o.date}</small><br>🏪 <b>${o.branchName||branchName(o.branchId)}</b><p>${(o.items||[]).map(i=>i.name+" ×"+i.qty+(i.package?" 🎁5K":"")).join(", ")}</p><small>Subtotal: ${rp(o.subtotal||o.total)} · Ongkir: ${rp(o.shipping||0)}</small><br><b>${rp(o.total)}</b><br>💳 ${o.payment||"COD"}<p><b>Status: ${o.status||"Menunggu diproses"}</b></p><div style="display:flex;gap:6px;flex-wrap:wrap">${map}${o.status==="Menunggu diproses"?`<button class="btn red" onclick="cancelBuyerOrder('${o.id}')">✖ Batalkan</button>`:""}</div>${o.status==="Dibatalkan"?`<small>Pesanan dibatalkan dan stok dikembalikan.</small>`:""}</div>`}).join("")||"<p>Tidak ada pesanan untuk nomor tersebut.</p>"}
+  const existing=document.getElementById("buyerOrders");
+  if(existing)existing.remove();
+  document.body.insertAdjacentHTML("beforeend",`
+    <div class="modal-bg" id="buyerOrders">
+      <div class="modal">
+        <button class="close" onclick="document.getElementById('buyerOrders').remove()">×</button>
+        <h2>📦 Cek Pesanan Pembeli</h2>
+        <p><small>Masukkan nomor WhatsApp yang sama seperti saat membuat pesanan.</small></p>
+        <input id="myPhone" class="input" placeholder="Contoh: 081234567890" inputmode="tel">
+        <button class="btn green full" style="margin-top:8px" onclick="checkBuyerOrders()">🔎 Cek Pesanan</button>
+        <div id="myOrderList"><p>Masukkan nomor WhatsApp, lalu tekan Cek Pesanan.</p></div>
+      </div>
+    </div>`);
+  document.getElementById("buyerOrders").style.display="block";
+}
+async function checkBuyerOrders(){
+  const input=document.getElementById("myPhone");
+  const list=document.getElementById("myOrderList");
+  const phone=(input?.value||"").replace(/\\D/g,"");
+  if(!list)return;
+  if(phone.length<6){list.innerHTML="<p>Masukkan nomor WhatsApp yang benar.</p>";return;}
+  list.innerHTML="<p>⏳ Memeriksa pesanan...</p>";
+  try{
+    let source=orders||[];
+    if(sbReady){
+      const {data,error}=await sb.from("pesanan").select("*").order("created_at",{ascending:false}).limit(100);
+      if(error)throw error;
+      source=(data||[]).map(o=>({
+        id:o.id,date:o.created_at?new Date(o.created_at).toLocaleString("id-ID"):"",
+        name:o.nama_pelanggan,phone:o.whatsapp,address:o.alamat,
+        subtotal:Number(o.subtotal||0),shipping:Number(o.ongkir||0),shippingZone:o.zona,
+        total:Number(o.total||0),profit:Number(o.profit||0),items:o.items||[],
+        payment:o.metode_pembayaran,status:o.status,proof:o.bukti_pembayaran||"",
+        branchId:o.cabang_id||"pusat",branchName:o.cabang_nama||branchName(o.cabang_id||"pusat"),
+        latitude:o.latitude==null?null:Number(o.latitude),longitude:o.longitude==null?null:Number(o.longitude)
+      }));
+    }
+    const normalize=value=>{
+      let n=String(value||"").replace(/\\D/g,"");
+      if(n.startsWith("62"))n="0"+n.slice(2);
+      return n;
+    };
+    const target=normalize(phone);
+    const mine=source.filter(o=>normalize(o.phone)===target).slice(0,20);
+    orders=source;
+    renderBuyerOrders(mine);
+  }catch(e){
+    console.error("cek pesanan pembeli",e);
+    list.innerHTML="<p>Gagal mengambil pesanan. Periksa koneksi internet lalu coba lagi.</p>";
+  }
+}
+function renderBuyerOrders(mine){
+  const list=document.getElementById("myOrderList");
+  if(!list)return;
+  if(!Array.isArray(mine)){
+    list.innerHTML="<p>Tekan tombol Cek Pesanan untuk melihat pesanan.</p>";
+    return;
+  }
+  list.innerHTML=mine.map(o=>{
+    const map=o.latitude!=null&&o.longitude!=null
+      ? `<a href="https://www.google.com/maps?q=${o.latitude},${o.longitude}" target="_blank" rel="noopener"><button class="btn light">📍 Lokasi</button></a>`
+      : "";
+    return `<div class="panel">
+      <b>Nomor Pesanan: ${o.id}</b><br><small>${o.date||""}</small>
+      <p>🏪 <b>${o.branchName||branchName(o.branchId||"pusat")}</b></p>
+      <p>${(o.items||[]).map(i=>(i.name||i.nama||"Barang")+" ×"+(i.qty||i.jumlah||0)+(i.package?" 🎁5K":"")).join(", ")}</p>
+      <small>Subtotal: ${rp(o.subtotal||o.total)} · Ongkir: ${rp(o.shipping||0)}</small><br>
+      <b>Total: ${rp(o.total)}</b><br>💳 ${o.payment||"COD"}
+      <p><b>Status: ${o.status||"Menunggu diproses"}</b></p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${map}${o.status==="Menunggu diproses"?`<button class="btn red" onclick="cancelBuyerOrder('${String(o.id).replace(/'/g,"\\\\'")}')">✖ Batalkan</button>`:""}</div>
+      ${o.status==="Dibatalkan"?`<small>Pesanan dibatalkan dan stok dikembalikan.</small>`:""}
+    </div>`;
+  }).join("")||"<p>Tidak ada pesanan untuk nomor WhatsApp tersebut.</p>";
+}
 function adminLogin(){
   document.getElementById("app").innerHTML=`
     <header>
