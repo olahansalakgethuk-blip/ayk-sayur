@@ -659,12 +659,12 @@ async function finishBuyerKelilingOrder(){
 }
 async function setKelilingOrderStatus(orderId,status){
  if(!currentKelilingSellerId||!currentKelilingToken)return toast("Sesi penjual tidak ditemukan");
- if(!["Diproses","Selesai"].includes(status))return toast("Perubahan status tidak dikenal");
+ if(!["Sedang diproses","Selesai"].includes(status))return toast("Perubahan status tidak dikenal");
  try{
   const response=await fetch("/api/keliling-actions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentKelilingToken},body:JSON.stringify({action:"order-status",orderId,status})});
   const result=await response.json().catch(()=>({}));
   if(!response.ok||!result.ok)throw new Error(result.error||"Gagal mengubah status pesanan.");
-  toast(status==="Diproses"?"Pesanan mulai diproses":"Pesanan ditandai selesai");await kelilingIncomingOrders();
+  toast("Status pesanan diperbarui: "+status);await kelilingIncomingOrders();
  }catch(e){console.error(e);toast("Gagal mengubah status: "+e.message);}
 }
 async function cancelKelilingOrder(orderId){
@@ -692,8 +692,8 @@ async function kelilingIncomingOrders(){
       ${(o.items||[]).map(x=>`<div>${x.name||x.nama||"Barang"} × ${x.qty||x.jumlah||0} — ${rp(Number(x.price||0)*Number(x.qty||x.jumlah||0))}</div>`).join("")}
       <hr><b>Total: ${rp(Number(o.total||0))}</b>
       <div style="margin-top:12px">
-      ${(o.status||"Menunggu diproses")==="Menunggu diproses"?`<button class="btn green full" onclick="setKelilingOrderStatus('${String(o.id).replace(/'/g,"\\'")}','Diproses')">✅ PROSES PESANAN</button><button class="btn light full" style="margin-top:6px" onclick="cancelKelilingOrder('${String(o.id).replace(/'/g,"\\'")}')">✖ BATALKAN & KEMBALIKAN STOK</button>`: ""}
-      ${o.status==="Diproses"?`<button class="btn green full" onclick="setKelilingOrderStatus('${String(o.id).replace(/'/g,"\\'")}','Selesai')">🏁 PESANAN SELESAI</button>`:""}
+      ${(o.status||"Menunggu diproses")==="Menunggu diproses"?`<button class="btn green full" onclick="setKelilingOrderStatus('${String(o.id).replace(/'/g,"\\'")}','Sedang diproses')">✅ PROSES PESANAN</button><button class="btn light full" style="margin-top:6px" onclick="cancelKelilingOrder('${String(o.id).replace(/'/g,"\\'")}')">✖ BATALKAN & KEMBALIKAN STOK</button>`: ""}
+      ${o.status==="Sedang diproses"?`<button class="btn green full" onclick="setKelilingOrderStatus('${String(o.id).replace(/'/g,"\\'")}','Selesai')">🏁 PESANAN SELESAI</button>`:""}
       </div>
     </div>`).join(""):"<div class='panel'>Belum ada pesanan masuk.</div>";
     const points=orders.filter(o=>Number.isFinite(Number(o.latitude))&&Number.isFinite(Number(o.longitude))&&o.latitude!==null&&o.longitude!==null);
