@@ -55,7 +55,27 @@ export default async function handler(req,res){
     if(action==="offline"){
       const {error}=await db.from("lokasi_penjual_keliling").update({aktif:false,updated_at:new Date().toISOString()}).eq("penjual_id",Number(seller.sub));
       if(error)throw error;
-      return json(res,200,{ok:true});
+      if(action==="seller-sale"){
+      const productId=Number(req.body.productId),qty=Number(req.body.qty),payment=String(req.body.payment||"");
+      if(!Number.isSafeInteger(productId)||productId<=0||!Number.isFinite(qty)||qty<=0||qty>10000||!["Tunai","Transfer","QRIS","COD"].includes(payment))
+        return json(res,400,{error:"Data transaksi tidak valid."});
+      const {data,error}=await db.rpc("ayk_seller_sale",{p_seller_id:Number(seller.sub),p_product_id:productId,p_qty:qty,p_payment:payment});
+      if(error)throw error;
+      return json(res,200,data||{ok:true});
+    }
+    if(action==="cancel-order"){
+      const orderId=String(req.body.orderId||"");
+      if(!orderId||orderId.length>100)return json(res,400,{error:"Nomor pesanan tidak valid."});
+      const {data,error}=await db.rpc("ayk_cancel_keliling_order",{p_seller_id:Number(seller.sub),p_order_id:orderId});
+      if(error)throw error;
+      return json(res,200,data||{ok:true});
+    }
+    if(action==="order-status"){
+      const orderId=String(req.body.orderId||""),status=String(req.body.status||"");
+      if(!orderId||orderId.length>100||!["Diproses","Selesai"].includes(status))return json(res,400,{error:"Status pesanan tidak valid."});
+      const {data,error}=await db.rpc("ayk_set_keliling_order_status",{p_seller_id:Number(seller.sub),p_order_id:orderId,p_status:status});
+      if(error)throw error;
+      return json(res,200,data||{ok:true});
     }
     return json(res,400,{error:"Perintah tidak dikenal."});
   }catch(e){console.error("seller action",e);return json(res,500,{error:"Gagal menyimpan data penjual."});}
