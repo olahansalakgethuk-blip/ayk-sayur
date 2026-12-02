@@ -662,7 +662,7 @@ async function cariWilayahDesaPesanan(){
    return a.country_code==="id"&&(a.village||a.town||a.hamlet||a.suburb||a.municipality||x.name);
   }).slice(0,8);
   if(!buyerKelilingVillageResults.length)throw new Error("Desa belum ditemukan. Periksa ejaan atau isi wilayah secara manual.");
-  const esc=s=>String(s||"").replace(/[&<>"\']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;","\'":"&#39;"}[c]));
+  const esc=s=>String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\'/g,"&#39;");
   if(resultsBox)resultsBox.innerHTML=buyerKelilingVillageResults.map((x,i)=>{
    const a=x.address||{},name=a.village||a.town||a.hamlet||a.suburb||a.municipality||x.name||village;
    const district=a.city_district||a.subdistrict||a.district||a.municipality||"";
