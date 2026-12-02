@@ -658,23 +658,37 @@ async function cariWilayahDesaPesanan(){
 async function cariKoordinatAlamatPesanan(village,district,regency,province){
  const status=document.getElementById("bkcLocationStatus");
  if(status)status.textContent="🔎 Mencari lokasi desa di peta...";
- // Cari titik berdasarkan wilayah saja agar pencarian lebih cepat.
- // RT, RW, dan patokan tetap disimpan pada alamat lengkap pesanan.
- const query=["Desa "+village,"Kecamatan "+district,"Kabupaten "+regency,province].filter(Boolean).join(", ")+", Indonesia";
- const params=new URLSearchParams({format:"jsonv2",q:query,countrycodes:"id",limit:"1"});
+ // Gunakan nama wilayah biasa tanpa awalan Desa/Kecamatan/Kabupaten,
+ // karena format tersebut sering tidak dikenali oleh pencarian peta.
+ const clean=s=>String(s||"").replace(/^(Desa|Kelurahan|Kecamatan|Kabupaten|Kota|Provinsi)\\s+/i,"").trim();
+ const v=clean(village),d=clean(district),r=clean(regency),p=clean(province);
+ const queries=[
+  [v,d,r,p,"Indonesia"].filter(Boolean).join(", "),
+  [v,r,p,"Indonesia"].filter(Boolean).join(", ")
+ ];
  const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),8000);
+ const timer=setTimeout(()=>controller.abort(),12000);
  try{
-  const response=await fetch("https://nominatim.openstreetmap.org/search?"+params.toString(),{headers:{Accept:"application/json"},signal:controller.signal});
-  if(!response.ok)throw new Error("Layanan peta sedang tidak tersedia. Coba lagi sebentar.");
-  const results=await response.json();
-  if(!Array.isArray(results)||!results.length)throw new Error("Lokasi desa belum ditemukan. Periksa nama desa dan wilayah.");
-  const latitude=Number(results[0].lat),longitude=Number(results[0].lon);
+  let results=[];
+  for(let i=0;i<queries.length;i++){
+   const params=new URLSearchParams({format:"jsonv2",q:queries[i],countrycodes:"id",limit:"5"});
+   const response=await fetch("https://nominatim.openstreetmap.org/search?"+params.toString(),{headers:{Accept:"application/json"},signal:controller.signal});
+   if(!response.ok)throw new Error("Layanan peta sedang tidak tersedia. Coba lagi sebentar.");
+   results=await response.json();
+   if(Array.isArray(results)&&results.length)break;
+  }
+  if(!Array.isArray(results)||!results.length)throw new Error("Lokasi desa belum ditemukan di peta. Periksa ejaan desa, kecamatan, dan kabupaten.");
+  const chosen=results.find(x=>{
+   const a=x.address||{};
+   const hay=[a.village,a.town,a.hamlet,a.suburb,a.city_district,a.county,a.city,a.state_district,a.state,x.display_name].join(" ").toLowerCase();
+   return [v,d,r,p].filter(Boolean).every(part=>hay.includes(part.toLowerCase()));
+  })||results[0];
+  const latitude=Number(chosen.lat),longitude=Number(chosen.lon);
   if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude < -90||latitude > 90||longitude < -180||longitude > 180)throw new Error("Koordinat lokasi tidak valid.");
   if(status)status.textContent="✅ Lokasi desa ditemukan. Alamat lengkap tetap disimpan pada pesanan.";
   return {latitude,longitude};
  }catch(e){
-  if(e.name==="AbortError")throw new Error("Pencarian lokasi melebihi 8 detik. Periksa koneksi dan coba lagi.");
+  if(e.name==="AbortError")throw new Error("Pencarian lokasi melebihi 12 detik. Periksa koneksi dan coba lagi.");
   throw e;
  }finally{clearTimeout(timer);}
 }
