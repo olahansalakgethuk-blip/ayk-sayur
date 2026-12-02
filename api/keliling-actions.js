@@ -84,7 +84,7 @@ export default async function handler(req,res){
 
     if(action==="order-status"){
       const orderId=String(body.orderId||""),status=String(body.status||"");
-      if(!orderId||orderId.length>100||!["Diproses","Selesai"].includes(status))return json(res,400,{error:"Status pesanan tidak valid."});
+      if(!orderId||orderId.length>100||!["Sedang diproses","Selesai"].includes(status))return json(res,400,{error:"Status pesanan tidak valid."});
       const {data,error}=await db.rpc("ayk_set_keliling_order_status",{p_seller_id:sellerId,p_order_id:orderId,p_status:status});
       if(error)throw error;
       return json(res,200,data||{ok:true});
