@@ -62,8 +62,8 @@ returns jsonb language plpgsql security definer set search_path=public
 as $$
 declare v_prev text;
 begin
-  if p_status='Diproses' then v_prev:='Menunggu diproses';
-  elsif p_status='Selesai' then v_prev:='Diproses';
+  if p_status='Sedang diproses' then v_prev:='Menunggu diproses';
+  elsif p_status='Selesai' then v_prev:='Sedang diproses';
   else raise exception 'Status tidak diizinkan.'; end if;
   update pesanan set status=p_status
    where id=p_order_id and penjual_keliling_id=p_seller_id and status=v_prev;
