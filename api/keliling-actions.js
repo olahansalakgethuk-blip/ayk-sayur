@@ -9,7 +9,7 @@ const json=(res,status,body)=>{
 const sign=value=>createHmac("sha256",process.env.SUPABASE_SERVICE_ROLE_KEY).update(value).digest("base64url");
 
 function verify(req){
-  const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");
+  const token=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
   const parts=token.split(".");
   if(parts.length!==3)return null;
   const expected=Buffer.from(sign(parts[0]+"."+parts[1]));
