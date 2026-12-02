@@ -3739,7 +3739,15 @@ async function editKelilingSellerWilayah(id){
     adminPage("keliling",document.querySelectorAll(".tab")[4]);
   }catch(e){
     console.error("Gagal mengubah wilayah penjual:",e);
-    toast("Gagal menyimpan wilayah: "+e.message);
+    const detail=[
+      "GAGAL MENYIMPAN WILAYAH",
+      "Pesan: "+(e?.message||"Tidak diketahui"),
+      "Kode: "+(e?.code||"-"),
+      "Detail: "+(e?.details||"-"),
+      "Petunjuk: "+(e?.hint||"-")
+    ].join("\\n");
+    alert(detail);
+    toast("Wilayah belum tersimpan. Lihat pesan kesalahan.");
   }
 }
 async function toggleKelilingSeller(id){
