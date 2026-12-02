@@ -3720,18 +3720,22 @@ let k=couriers.find(x=>String(x.id)===String(id));
 async function editKelilingSellerWilayah(id){
   const seller=kelilingSellers.find(k=>String(k.id)===String(id));
   if(!seller){toast("Data penjual tidak ditemukan.");return;}
-  const wilayah=prompt("Masukkan wilayah jual keliling (contoh: Desa Kemiren, Kecamatan Srumbung):",seller.wilayah||"");
+  if(!sbReady){toast("Database belum terhubung. Wilayah belum disimpan.");return;}
+  const wilayah=prompt("Masukkan wilayah jual keliling (contoh: Kemiren):",seller.wilayah||"");
   if(wilayah===null)return;
   const nilai=wilayah.trim();
   if(!nilai){toast("Wilayah tidak boleh kosong.");return;}
   try{
-    if(sbReady){
-      const {error}=await sb.from("penjual_keliling").update({wilayah:nilai}).eq("id",id);
-      if(error)throw error;
-    }
-    seller.wilayah=nilai;
+    const {data,error}=await sb.from("penjual_keliling")
+      .update({wilayah:nilai})
+      .eq("id",id)
+      .select("id,wilayah")
+      .single();
+    if(error)throw error;
+    if(!data)throw new Error("Data penjual tidak ditemukan atau tidak memiliki izin untuk diubah.");
+    seller.wilayah=data.wilayah||nilai;
     localStorage.setItem("aykKelilingSellers",JSON.stringify(kelilingSellers));
-    toast("Wilayah penjual berhasil diperbarui.");
+    toast("Wilayah berhasil disimpan: "+seller.wilayah);
     adminPage("keliling",document.querySelectorAll(".tab")[4]);
   }catch(e){
     console.error("Gagal mengubah wilayah penjual:",e);
