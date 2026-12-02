@@ -69,6 +69,8 @@ let buyerKelilingCart={};
 let buyerKelilingCartSellerId=null;
 let buyerKelilingCartSellerName="";
 let buyerKelilingLatitude=null,buyerKelilingLongitude=null;
+let kelilingOrdersMapInstance=null,kelilingOrderMarkers={};
+function fokusLokasiPesanan(orderId){const marker=kelilingOrderMarkers[String(orderId)];if(!marker||!kelilingOrdersMapInstance)return toast('Lokasi pesanan belum tersedia di peta.');const p=marker.getLatLng();kelilingOrdersMapInstance.flyTo(p,17,{duration:1});setTimeout(()=>marker.openPopup(),650);}
 let buyerKelilingMapTimers=[];
 let kelilingGeoWatchId=null;
 let kelilingGeoSellerId=null;
@@ -710,11 +712,13 @@ async function kelilingIncomingOrders(){
     const points=orders.filter(o=>Number.isFinite(Number(o.latitude))&&Number.isFinite(Number(o.longitude))&&o.latitude!==null&&o.longitude!==null);
     if(typeof L==="undefined"){document.getElementById("kelilingOrdersMap").innerHTML="Peta tidak dapat dimuat." ;return;}
     const center=points.length?[Number(points[0].latitude),Number(points[0].longitude)]:[-7.8,110.36];
+    kelilingOrderMarkers={};
     const map=L.map("kelilingOrdersMap").setView(center,points.length?14:10);
+    kelilingOrdersMapInstance=map;
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap"}).addTo(map);
     const redIcon=L.divIcon({className:"",html:'<div style="width:20px;height:20px;background:#e53935;border:3px solid white;border-radius:50%;box-shadow:0 1px 6px #555"></div>',iconSize:[26,26],iconAnchor:[13,13]});
     const bounds=[];
-    points.forEach(o=>{const p=[Number(o.latitude),Number(o.longitude)];bounds.push(p);L.marker(p,{icon:redIcon}).addTo(map).bindPopup("<b>🔴 Pesanan #"+o.id+"</b><br>"+(o.nama_pelanggan||"Pembeli")+"<br>"+(o.alamat||""));});
+    points.forEach(o=>{const p=[Number(o.latitude),Number(o.longitude)];bounds.push(p);const marker=L.marker(p,{icon:redIcon}).addTo(map).bindPopup("<b>🔴 Pesanan #"+o.id+"</b><br>"+(o.nama_pelanggan||"Pembeli")+"<br>"+(o.alamat||""));kelilingOrderMarkers[String(o.id)]=marker;marker.on("click",()=>{map.flyTo(p,17,{duration:1});});});
     if(bounds.length>1)map.fitBounds(bounds,{padding:[25,25]});
     if(!points.length)document.getElementById("kelilingOrdersMap").insertAdjacentHTML("afterend",'<p style="color:#a33">Belum ada titik lokasi. Pesanan baru harus dikirim setelah pembeli menekan “Ambil Titik Lokasi Saya”.</p>');
     setTimeout(()=>map.invalidateSize(),250);
