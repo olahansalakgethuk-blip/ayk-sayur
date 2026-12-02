@@ -261,6 +261,14 @@ function aykOrderStatusView(status,courierStatus){
  const idx=AYK_ORDER_STEPS.indexOf(current);
  return '<div style="margin:12px 0;padding:10px;border:1px solid #dce8dc;border-radius:10px"><b>📦 '+current+'</b><div style="display:flex;gap:4px;margin-top:9px;flex-wrap:wrap">'+AYK_ORDER_STEPS.map((x,i)=>'<span style="font-size:11px;padding:5px 7px;border-radius:7px;background:'+(i<=idx?"#d8f3dc":"#eee")+'">'+(i<idx?"✓ ":"")+x+'</span>').join("")+'</div></div>';
 }
+function aykKelilingOrderStatusView(status){
+ const steps=["Menunggu diproses","Sedang diproses","Selesai"];
+ if(status==="Dibatalkan")return '<div style="margin:10px 0;padding:10px;border-radius:10px;background:#ffebee;color:#b71c1c"><b>✖ Dibatalkan</b></div>';
+ if(status==="Menunggu konfirmasi pembayaran")return '<div style="margin:10px 0;padding:10px;border-radius:10px;background:#fff8e1;color:#8a5a00"><b>💳 Menunggu konfirmasi pembayaran</b></div>';
+ const current=status==="Diproses"?"Sedang diproses":(steps.includes(status)?status:"Menunggu diproses");
+ const idx=steps.indexOf(current);
+ return '<div style="margin:12px 0;padding:10px;border:1px solid #dce8dc;border-radius:10px"><b>🛺 '+current+'</b><div style="display:flex;gap:4px;margin-top:9px;flex-wrap:wrap">'+steps.map((x,i)=>'<span style="font-size:11px;padding:5px 7px;border-radius:7px;background:'+(i<=idx?"#d8f3dc":"#eee")+'">'+(i<idx?"✓ ":"")+x+'</span>').join("")+'</div></div>';
+}
 async function syncOrderStatus(id,status){if(!sbReady)return;const {error}=await sb.from("pesanan").update({status}).eq("id",id);if(error)throw error}
 async function syncCourierOrder(id,courierId,courierName,statusKurir){
   if(!sbReady)return;
@@ -688,7 +696,7 @@ async function kelilingIncomingOrders(){
     const orders=data||[],box=document.getElementById("kelilingIncomingList");if(!box)return;
     box.innerHTML=orders.length?orders.map(o=>`<div class="panel">
       <b>Pesanan #${o.id}</b><p>${o.nama_pelanggan||"-"} · WA: ${o.whatsapp||"-"}</p>
-      <p>📍 ${o.alamat||"-"}</p>${aykOrderStatusView(o.status,o.status_kurir)}
+      <p>📍 ${o.alamat||"-"}</p>${aykKelilingOrderStatusView(o.status)}
       ${(o.items||[]).map(x=>`<div>${x.name||x.nama||"Barang"} × ${x.qty||x.jumlah||0} — ${rp(Number(x.price||0)*Number(x.qty||x.jumlah||0))}</div>`).join("")}
       <hr><b>Total: ${rp(Number(o.total||0))}</b>
       <div style="margin-top:12px">
@@ -1695,7 +1703,7 @@ async function loadMyCourierOrders(){
         <p>📍 ${o.address||""}</p>
         <p>💰 Ongkir: <b>${rp(o.shipping||0)}</b></p>
         <p>💵 Bagian kurir: <b>${rp(Math.max(0,(o.shipping||0)-1000))}</b></p>
-        ${aykOrderStatusView(o.status,o.courierStatus)}
+        ${o.sellerId?aykKelilingOrderStatusView(o.status):aykOrderStatusView(o.status,o.courierStatus)}
        ${(o.courierStatus||"diambil")==="diambil" ? `
 <button class="btn green full" onclick="startCourierDelivery('${o.id}')">
   🚚 Antar Pesanan
