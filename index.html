@@ -638,7 +638,7 @@ async function finishBuyerKelilingOrder(){
  const name=document.getElementById("bkcName")?.value.trim(),phone=document.getElementById("bkcPhone")?.value.trim(),address=document.getElementById("bkcAddress")?.value.trim();
  if(!name||!phone||!address)return toast("Lengkapi nama, WhatsApp, dan alamat");
  if(!sbReady)return toast("Koneksi database belum tersedia. Pesanan belum dikirim.");
- if(!Number.isFinite(Number(buyerKelilingLatitude))||!Number.isFinite(Number(buyerKelilingLongitude)))return toast("Lokasi GPS belum berhasil diambil. Ambil titik lokasi terlebih dahulu.");
+ if(buyerKelilingLatitude===null||buyerKelilingLongitude===null||!Number.isFinite(buyerKelilingLatitude)||!Number.isFinite(buyerKelilingLongitude)||buyerKelilingLatitude < -90||buyerKelilingLatitude > 90||buyerKelilingLongitude < -180||buyerKelilingLongitude > 180)return toast("Lokasi GPS belum berhasil diambil. Ambil titik lokasi terlebih dahulu.");
  const sellerId=buyerKelilingCartSellerId,items=Object.values(buyerKelilingCart);
  if(!sellerId||!items.length)return toast("Pilih penjual dan barang terlebih dahulu");
  if(btn){btn.disabled=true;btn.textContent="⏳ Mengirim pesanan...";}
