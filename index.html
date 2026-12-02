@@ -779,7 +779,16 @@ async function cancelKelilingOrder(orderId){
   toast("Pesanan dibatalkan dan stok dikembalikan secara atomik.");await kelilingIncomingOrders();
  }catch(e){console.error(e);toast("Pembatalan gagal: "+e.message);}
 }
-async function kelilingIncomingOrders(){
+async function kelilingEscapeHtml(value){return String(value??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
+function bukaDetailPesananKeliling(encodedId){
+  const id=decodeURIComponent(String(encodedId||""));
+  const card=document.getElementById("kelilingOrderCard_"+id.replace(/[^a-zA-Z0-9_-]/g,""));
+  if(!card)return toast("Detail pesanan tidak ditemukan.");
+  card.scrollIntoView({behavior:"smooth",block:"start"});
+  card.style.outline="3px solid #287a3d";
+  setTimeout(()=>{if(card.isConnected)card.style.outline="";},1800);
+}
+function kelilingIncomingOrders(){
   document.getElementById("app").innerHTML=`<header><h1>📥 Pesanan Masuk</h1><p>${currentKelilingSellerName||"Penjual Keliling"}</p></header>
   <div class="page"><button class="btn light full" onclick="kelilingApp()">← Kembali</button>
   <div class="panel"><h3>🗺️ Peta Lokasi Pesanan</h3><div id="kelilingOrdersMap" style="height:320px;width:100%;border-radius:12px;z-index:1"></div><small>🔴 Titik merah menunjukkan lokasi pembeli.</small></div>
@@ -788,7 +797,7 @@ async function kelilingIncomingOrders(){
     const {data,error}=await sb.from("pesanan").select("*").eq("penjual_keliling_id",currentKelilingSellerId).order("created_at",{ascending:false});
     if(error)throw error;
     const orders=data||[],box=document.getElementById("kelilingIncomingList");if(!box)return;
-    box.innerHTML=orders.length?orders.map(o=>`<div class="panel">
+    box.innerHTML=orders.length?orders.map(o=>`<div class="panel" id="kelilingOrderCard_${String(o.id).replace(/[^a-zA-Z0-9_-]/g,"")}">
       <b>Pesanan #${o.id}</b><p>${o.nama_pelanggan||"-"} · WA: ${o.whatsapp||"-"}</p>
       <p>📍 ${o.alamat||"-"}</p>${aykKelilingOrderStatusView(o.status)}
       ${(o.items||[]).map(x=>`<div>${x.name||x.nama||"Barang"} × ${x.qty||x.jumlah||0} — ${rp(Number(x.price||0)*Number(x.qty||x.jumlah||0))}</div>`).join("")}
@@ -810,7 +819,9 @@ async function kelilingIncomingOrders(){
     kelilingOrdersMapInstance=map;
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap"}).addTo(map);
     const redIcon=L.divIcon({className:"",html:'<div style="width:20px;height:20px;background:#e53935;border:3px solid white;border-radius:50%;box-shadow:0 1px 6px #555"></div>',iconSize:[26,26],iconAnchor:[13,13]});
-    points.forEach(o=>{const p=[Number(o.latitude),Number(o.longitude)];const marker=L.marker(p,{icon:redIcon}).addTo(map).bindPopup("<b>🔴 Pesanan #"+o.id+"</b><br>"+(o.nama_pelanggan||"Pembeli")+"<br>"+(o.alamat||""));kelilingOrderMarkers[String(o.id)]=marker;marker.on("click",()=>{map.flyTo(p,17,{duration:1});});});
+    points.forEach(o=>{const p=[Number(o.latitude),Number(o.longitude)];const itemPopup=(o.items||[]).map(x=>"<div>"+kelilingEscapeHtml(x.name||x.nama||"Barang")+" × "+Number(x.qty||x.jumlah||0)+"</div>").join("");
+      const popup="<div style='min-width:210px'><b>🔴 Pesanan #"+kelilingEscapeHtml(o.id)+"</b><br><b>"+kelilingEscapeHtml(o.nama_pelanggan||"Pembeli")+"</b><br>"+kelilingEscapeHtml(o.whatsapp||"")+"<hr style='margin:7px 0'>"+itemPopup+"<hr style='margin:7px 0'><b>Total: "+rp(Number(o.total||0))+"</b><br><small>Status: "+kelilingEscapeHtml(o.status||"Menunggu diproses")+"</small><br><small>"+kelilingEscapeHtml(o.alamat||"")+"</small><br><button class='btn green' style='margin-top:8px' onclick=\"bukaDetailPesananKeliling('"+encodeURIComponent(String(o.id))+"')\">📋 Lihat Detail Pesanan</button></div>";
+      const marker=L.marker(p,{icon:redIcon}).addTo(map).bindPopup(popup);kelilingOrderMarkers[String(o.id)]=marker;marker.on("click",()=>{map.flyTo(p,17,{duration:1});});});
     // Fokus peta ke pesanan terbaru; jangan fitBounds semua pesanan karena membuat peta menjauh.
     if(latest){map.setView(center,17);setTimeout(()=>kelilingOrderMarkers[String(latest.id)]?.openPopup(),500);}
     if(!points.length)document.getElementById("kelilingOrdersMap").insertAdjacentHTML("afterend",'<p style="color:#a33">Belum ada titik lokasi. Pesanan baru harus dikirim setelah pembeli menekan “Ambil Titik Lokasi Saya”.</p>');
