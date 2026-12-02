@@ -610,16 +610,17 @@ function checkoutBuyerKelilingCart(){
     <div id="buyerKelilingCheckoutItems"></div>
     <input id="bkcName" class="input" placeholder="Nama pembeli">
     <input id="bkcPhone" class="input" placeholder="Nomor WhatsApp">
-    <input id="bkcVillage" class="input" placeholder="Nama desa (contoh: Desa Kemiren)" onblur="cariWilayahDesaPesanan()">
+    <input id="bkcVillage" class="input" placeholder="Nama desa (contoh: Kemiren)" onblur="cariWilayahDesaPesanan()">
     <div style="display:flex;gap:8px">
       <input id="bkcRT" class="input" placeholder="RT" style="width:50%">
       <input id="bkcRW" class="input" placeholder="RW" style="width:50%">
     </div>
     <input id="bkcDetail" class="input" placeholder="Dusun / nama jalan / patokan rumah (opsional)">
-    <input id="bkcDistrict" class="input" placeholder="Kecamatan (otomatis)" readonly>
-    <input id="bkcRegency" class="input" placeholder="Kabupaten (otomatis)" readonly>
-    <p id="bkcLocationStatus"><small>📍 Isi nama desa, lalu kecamatan dan kabupaten akan dicari otomatis.</small></p>
-    <p><small>Pastikan desa dan wilayah yang muncul sudah benar. Titik peta akan dicari dari alamat lengkap.</small></p>
+    <input id="bkcDistrict" class="input" placeholder="Kecamatan (otomatis, bisa diubah)">
+    <input id="bkcRegency" class="input" placeholder="Kabupaten / Kota (otomatis, bisa diubah)">
+    <input id="bkcProvince" class="input" placeholder="Provinsi (otomatis, bisa diubah)">
+    <p id="bkcLocationStatus"><small>📍 Isi nama desa. Wilayah akan dicari otomatis, tetapi semua kolom wilayah bisa diperbaiki sendiri.</small></p>
+    <p><small>Periksa kembali desa, kecamatan, kabupaten, dan provinsi sebelum mengirim. Titik peta dicari dari alamat lengkap.</small></p>
     <p><small>Pesanan akan langsung masuk ke akun penjual keliling yang dipilih. Pembayaran dan pengantaran diatur langsung dengan penjual.</small></p>
     <button class="btn green full" onclick="finishBuyerKelilingOrder()">Kirim Pesanan</button>
   </div></div>`);
@@ -632,11 +633,9 @@ function checkoutBuyerKelilingCart(){
 async function cariWilayahDesaPesanan(){
  const village=document.getElementById("bkcVillage")?.value.trim();
  const status=document.getElementById("bkcLocationStatus");
- const district=document.getElementById("bkcDistrict"),regency=document.getElementById("bkcRegency");
+ const district=document.getElementById("bkcDistrict"),regency=document.getElementById("bkcRegency"),province=document.getElementById("bkcProvince");
  if(!village)return;
- if(status)status.textContent="🔎 Mencari kecamatan dan kabupaten dari nama desa...";
- if(district)district.value="";
- if(regency)regency.value="";
+ if(status)status.textContent="🔎 Mencari kecamatan, kabupaten, dan provinsi...";
  try{
   const params=new URLSearchParams({format:"jsonv2",q:village+", Indonesia",countrycodes:"id",limit:"5",addressdetails:"1"});
   const response=await fetch("https://nominatim.openstreetmap.org/search?"+params.toString(),{headers:{Accept:"application/json"}});
@@ -645,15 +644,15 @@ async function cariWilayahDesaPesanan(){
   if(!Array.isArray(results)||!results.length)throw new Error("Nama desa belum ditemukan. Periksa ejaan nama desa.");
   const item=results.find(x=>x.address&&(x.address.village||x.address.town||x.address.hamlet||x.address.suburb||x.address.municipality))||results[0];
   const a=item.address||{};
-  const villageName=a.village||a.town||a.hamlet||a.suburb||a.municipality||village;
   const kec=a.city_district||a.subdistrict||a.district||a.municipality||"";
   const kab=a.county||a.city||a.state_district||"";
-  if(!kec||!kab)throw new Error("Desa ditemukan, tetapi kecamatan/kabupaten belum terbaca. Tambahkan kecamatan dan kabupaten secara manual pada kolom detail alamat.");
-  if(district)district.value=kec;
-  if(regency)regency.value=kab.replace(/^Kabupaten\s+/i,"").replace(/^Kota\s+/i,"");
-  if(status)status.textContent="✅ Wilayah ditemukan: "+villageName+", "+kec+", "+kab+". Periksa apakah sudah sesuai.";
+  const prov=a.state||"";
+  if(district&&kec)district.value=kec;
+  if(regency&&kab)regency.value=kab.replace(/^(Kabupaten|Kota)\\s+/i,"");
+  if(province&&prov)province.value=prov;
+  if(status)status.textContent="✅ Wilayah ditemukan. Silakan periksa dan ubah jika ada yang tidak sesuai.";
  }catch(e){
-  if(status)status.textContent="⚠️ "+e.message;
+  if(status)status.textContent="⚠️ "+e.message+" Anda tetap bisa mengisi wilayah secara manual.";
  }
 }
 async function cariKoordinatAlamatPesanan(address){
@@ -672,11 +671,10 @@ async function cariKoordinatAlamatPesanan(address){
 async function finishBuyerKelilingOrder(){
  const btn=document.querySelector("#buyerKelilingCheckout .btn.green.full");
  const val=id=>document.getElementById(id)?.value.trim()||"";
- const name=val("bkcName"),phone=val("bkcPhone"),village=val("bkcVillage"),rt=val("bkcRT"),rw=val("bkcRW"),detail=val("bkcDetail"),district=val("bkcDistrict"),regency=val("bkcRegency");
- if(!name||!phone||!village||!rt||!rw)return toast("Lengkapi nama, WhatsApp, desa, RT, dan RW");
- if(!district||!regency)return toast("Isi nama desa dan tunggu kecamatan serta kabupaten ditemukan otomatis");
+ const name=val("bkcName"),phone=val("bkcPhone"),village=val("bkcVillage"),rt=val("bkcRT"),rw=val("bkcRW"),detail=val("bkcDetail"),district=val("bkcDistrict"),regency=val("bkcRegency"),province=val("bkcProvince");
+ if(!name||!phone||!village||!rt||!rw||!district||!regency||!province)return toast("Lengkapi nama, WhatsApp, desa, RT/RW, kecamatan, kabupaten, dan provinsi");
  if(!sbReady)return toast("Koneksi database belum tersedia. Pesanan belum dikirim.");
- const address=[detail, "RT "+rt+"/RW "+rw, "Desa "+village, "Kecamatan "+district, "Kabupaten "+regency].filter(Boolean).join(", ");
+ const address=[detail,"RT "+rt+"/RW "+rw,"Desa "+village,"Kecamatan "+district,"Kabupaten/Kota "+regency,"Provinsi "+province].filter(Boolean).join(", ");
  const sellerId=buyerKelilingCartSellerId,items=Object.values(buyerKelilingCart);
  if(!sellerId||!items.length)return toast("Pilih penjual dan barang terlebih dahulu");
  if(btn){btn.disabled=true;btn.textContent="🔎 Mencari alamat...";}
