@@ -639,7 +639,7 @@ function pilihWilayahDesaPesanan(index){
  const kec=a.city_district||a.subdistrict||a.district||a.municipality||"";
  const kab=a.county||a.city||a.state_district||"";
  const prov=a.state||"";
- const set=(id,value)=>{const el=document.getElementById(id);if(el&&value)el.value=String(value).replace(/^(Kabupaten|Kota)\\s+/i,"");};
+ const set=(id,value)=>{const el=document.getElementById(id);if(el&&value)el.value=String(value).replace(/^(Kabupaten|Kota)\s+/i,"");};
  set("bkcVillage",desa);set("bkcDistrict",kec);set("bkcRegency",kab);set("bkcProvince",prov);
  const results=document.getElementById("bkcVillageResults");if(results)results.innerHTML="";
  const status=document.getElementById("bkcLocationStatus");
@@ -662,13 +662,14 @@ async function cariWilayahDesaPesanan(){
    return a.country_code==="id"&&(a.village||a.town||a.hamlet||a.suburb||a.municipality||x.name);
   }).slice(0,8);
   if(!buyerKelilingVillageResults.length)throw new Error("Desa belum ditemukan. Periksa ejaan atau isi wilayah secara manual.");
+  const esc=s=>String(s||"").replace(/[&<>"\']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;","\'":"&#39;"}[c]));
   if(resultsBox)resultsBox.innerHTML=buyerKelilingVillageResults.map((x,i)=>{
    const a=x.address||{},name=a.village||a.town||a.hamlet||a.suburb||a.municipality||x.name||village;
    const district=a.city_district||a.subdistrict||a.district||a.municipality||"";
    const regency=a.county||a.city||a.state_district||"";
    const province=a.state||"";
    const detail=[district,regency,province].filter(Boolean).join(", ");
-   return '<button type="button" class="btn light full" style="text-align:left;margin:4px 0;white-space:normal" onclick="pilihWilayahDesaPesanan('+i+')"><b>'+name+'</b><br><small>'+detail+'</small></button>';
+   return '<button type="button" class="btn light full" style="text-align:left;margin:4px 0;white-space:normal" onclick="pilihWilayahDesaPesanan('+i+')"><b>'+esc(name)+'</b><br><small>'+esc(detail)+'</small></button>';
   }).join("");
   if(status)status.textContent="Pilih desa yang sesuai dengan kecamatan dan kabupaten Anda.";
  }catch(e){
