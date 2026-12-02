@@ -2962,6 +2962,7 @@ async function checkBuyerOrders(){
         total:Number(o.total||0),profit:Number(o.profit||0),items:o.items||[],
         payment:o.metode_pembayaran,status:o.status,proof:o.bukti_pembayaran||"",
         branchId:o.cabang_id||"pusat",branchName:o.cabang_nama||branchName(o.cabang_id||"pusat"),
+        sellerId:o.penjual_keliling_id||null,sellerName:"",
         latitude:o.latitude==null?null:Number(o.latitude),longitude:o.longitude==null?null:Number(o.longitude),
         courierStatus:o.status_kurir||"menunggu_kurir"
       }));
@@ -2972,6 +2973,13 @@ async function checkBuyerOrders(){
       return n;
     };
     const target=normalize(phone);
+    if(sbReady){
+      const {data:sellers,error:sellerError}=await sb.from("penjual_keliling").select("id,nama");
+      if(!sellerError){
+        const sellerNames=new Map((sellers||[]).map(s=>[String(s.id),s.nama]));
+        source=source.map(o=>({...o,sellerName:o.sellerId?sellerNames.get(String(o.sellerId))||"Penjual Keliling":""}));
+      }
+    }
     const mine=source.filter(o=>normalize(o.phone)===target).slice(0,20);
     orders=source;
     renderBuyerOrders(mine);
@@ -2993,7 +3001,7 @@ function renderBuyerOrders(mine){
       : "";
     return `<div class="panel">
       <b>Nomor Pesanan: ${o.id}</b><br><small>${o.date||""}</small>
-      <p>🏪 <b>${o.branchName||branchName(o.branchId||"pusat")}</b></p>
+      <p>🏪 <b>${o.sellerId?"🛺 Penjual Keliling: "+(o.sellerName||"Penjual Keliling"):(o.branchName||branchName(o.branchId||"pusat"))}</b></p>
       <p>${(o.items||[]).map(i=>(i.name||i.nama||"Barang")+" ×"+(i.qty||i.jumlah||0)+(i.package?" 🎁5K":"")).join(", ")}</p>
       <small>Subtotal: ${rp(o.subtotal||o.total)} · Ongkir: ${rp(o.shipping||0)}</small><br>
       <b>Total: ${rp(o.total)}</b><br>💳 ${o.payment||"COD"}
