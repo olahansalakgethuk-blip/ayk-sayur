@@ -610,7 +610,7 @@ function checkoutBuyerKelilingCart(){
     <div id="buyerKelilingCheckoutItems"></div>
     <input id="bkcName" class="input" placeholder="Nama pembeli">
     <input id="bkcPhone" class="input" placeholder="Nomor WhatsApp">
-    <input id="bkcVillage" class="input" placeholder="Nama desa (contoh: Kemiren)" onblur="cariWilayahDesaPesanan()">
+    <input id="bkcVillage" class="input" placeholder="Nama desa (contoh: Kemiren)">
     <div style="display:flex;gap:8px">
       <input id="bkcRT" class="input" placeholder="RT" style="width:50%">
       <input id="bkcRW" class="input" placeholder="RW" style="width:50%">
@@ -655,23 +655,26 @@ async function cariWilayahDesaPesanan(){
   if(status)status.textContent="⚠️ "+e.message+" Anda tetap bisa mengisi wilayah secara manual.";
  }
 }
-async function cariKoordinatAlamatPesanan(address){
+async function cariKoordinatAlamatPesanan(village,district,regency,province){
  const status=document.getElementById("bkcLocationStatus");
- if(status)status.textContent="🔎 Mencari titik peta berdasarkan alamat lengkap (maksimal 12 detik)...";
- const params=new URLSearchParams({format:"jsonv2",q:address+", Indonesia",countrycodes:"id",limit:"1",addressdetails:"1"});
+ if(status)status.textContent="🔎 Mencari lokasi desa di peta...";
+ // Cari titik berdasarkan wilayah saja agar pencarian lebih cepat.
+ // RT, RW, dan patokan tetap disimpan pada alamat lengkap pesanan.
+ const query=["Desa "+village,"Kecamatan "+district,"Kabupaten "+regency,province].filter(Boolean).join(", ")+", Indonesia";
+ const params=new URLSearchParams({format:"jsonv2",q:query,countrycodes:"id",limit:"1"});
  const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),12000);
+ const timer=setTimeout(()=>controller.abort(),8000);
  try{
   const response=await fetch("https://nominatim.openstreetmap.org/search?"+params.toString(),{headers:{Accept:"application/json"},signal:controller.signal});
-  if(!response.ok)throw new Error("Layanan pencarian alamat sedang tidak tersedia. Coba lagi sebentar.");
+  if(!response.ok)throw new Error("Layanan peta sedang tidak tersedia. Coba lagi sebentar.");
   const results=await response.json();
-  if(!Array.isArray(results)||!results.length)throw new Error("Alamat belum ditemukan. Periksa nama desa, kecamatan, kabupaten, dan provinsi.");
+  if(!Array.isArray(results)||!results.length)throw new Error("Lokasi desa belum ditemukan. Periksa nama desa dan wilayah.");
   const latitude=Number(results[0].lat),longitude=Number(results[0].lon);
-  if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude < -90||latitude > 90||longitude < -180||longitude > 180)throw new Error("Koordinat alamat tidak valid.");
-  if(status)status.textContent="✅ Titik alamat ditemukan.";
+  if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude < -90||latitude > 90||longitude < -180||longitude > 180)throw new Error("Koordinat lokasi tidak valid.");
+  if(status)status.textContent="✅ Lokasi desa ditemukan. Alamat lengkap tetap disimpan pada pesanan.";
   return {latitude,longitude};
  }catch(e){
-  if(e.name==="AbortError")throw new Error("Pencarian alamat terlalu lama. Periksa koneksi internet lalu tekan Kirim Pesanan lagi.");
+  if(e.name==="AbortError")throw new Error("Pencarian lokasi melebihi 8 detik. Periksa koneksi dan coba lagi.");
   throw e;
  }finally{clearTimeout(timer);}
 }
@@ -686,7 +689,7 @@ async function finishBuyerKelilingOrder(){
  if(!sellerId||!items.length)return toast("Pilih penjual dan barang terlebih dahulu");
  if(btn){btn.disabled=true;btn.textContent="🔎 Mencari alamat...";}
  try{
-  const coords=await cariKoordinatAlamatPesanan(address);
+  const coords=await cariKoordinatAlamatPesanan(village,district,regency,province);
   buyerKelilingLatitude=coords.latitude;buyerKelilingLongitude=coords.longitude;
   if(btn)btn.textContent="⏳ Mengirim pesanan...";
   const response=await fetch("/api/keliling-checkout",{
