@@ -2082,7 +2082,7 @@ async function checkAdmin(){
     const pass=document.getElementById("adminPass")?.value||"";
     if(!pass)return toast("Password Admin Pusat wajib diisi");
     try{
-      const response=await fetch("/api/neon-admin-login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pass})});
+      const response=await fetch("/api/neon-check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pass})});
       const result=await response.json().catch(()=>({}));
       if(!response.ok||!result.ok)return toast(result.error||"Login Admin Pusat gagal.");
       currentAdminToken=result.token;
