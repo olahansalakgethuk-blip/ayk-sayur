@@ -8,7 +8,7 @@ create table if not exists laporan_harian_keliling (
   cabang_id text not null default 'pusat',
   tanggal date not null default current_date,
   status text not null default 'menunggu_cabang'
-    check (status in ('menunggu_cabang','menunggu_pusat','disetujui','ditolak')),
+    check (status in ('draft','menunggu_cabang','menunggu_pusat','disetujui','ditolak')),
   items jsonb not null default '[]'::jsonb,
   total_omzet numeric not null default 0 check (total_omzet >= 0),
   total_modal numeric not null default 0 check (total_modal >= 0),
