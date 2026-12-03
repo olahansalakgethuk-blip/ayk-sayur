@@ -38,6 +38,23 @@ const SUPABASE_URL = "https://fdsjfadhzcdybktvmmlr.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_Yub4LlWj72i2V2AfMxTl8A_5tB0AkpI";
 const sbReady = SUPABASE_URL.startsWith("https://") && SUPABASE_ANON_KEY.length > 20;
 const sb = sbReady ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+ // ================= CLOUDINARY =================
+ // Cloud name dan unsigned preset bersifat publik; API Secret TIDAK dipakai di browser.
+ const CLOUDINARY_CLOUD_NAME = "aiu6qpsp";
+ const CLOUDINARY_UPLOAD_PRESET = "ayk_sayur_upload";
+ async function uploadToCloudinary(file){
+   if(!file || !file.type || !file.type.startsWith("image/")) throw new Error("File harus berupa gambar.");
+   if(file.size > 5*1024*1024) throw new Error("Ukuran gambar maksimal 5 MB.");
+   const form = new FormData();
+   form.append("file", file);
+   form.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+   const response = await fetch("https://api.cloudinary.com/v1_1/"+CLOUDINARY_CLOUD_NAME+"/image/upload", {method:"POST",body:form});
+   const result = await response.json();
+   if(!response.ok || !result.secure_url) throw new Error(result.error?.message || "Upload Cloudinary gagal.");
+   return result.secure_url;
+ }
+
 if(sbReady){
   sb.auth.onAuthStateChange((event)=>{
     if(event==="PASSWORD_RECOVERY"){
@@ -88,77 +105,36 @@ async function loadBranchOverrides(branchId=currentBranchId){branchOverrides={};
 async function applyBranchView(){await loadBranchOverrides(currentBranchId); products=products.map(p=>{let ov=branchOverrides[String(p.id)]||{};return {...p,price:ov.price!=null?Number(ov.price):Number(p.basePrice??p.price??0),cost:ov.cost!=null?Number(ov.cost):Number(p.baseCost??p.cost??0),stock:String(currentBranchId)==="pusat"?Number(p.baseStock??p.stock??0):Number(ov.stock??0)};});}
 
 
-function saveFrontSettings(){
+async function saveFrontSettings(){
   const inputs = {
     logo: document.getElementById("frontLogo"),
     profile: document.getElementById("frontProfile"),
     shop: document.getElementById("frontShop"),
     bg: document.getElementById("frontBg")
   };
-
   const taglineInput = document.getElementById("frontTagline");
-
-  const old = JSON.parse(
-    localStorage.getItem("aykFrontSettings") || "{}"
-  );
-
+  const old = JSON.parse(localStorage.getItem("aykFrontSettings") || "{}");
   const files = {
     logo: old.logo || "",
     profile: old.profile || "",
     shop: old.shop || "",
     bg: old.bg || "",
-    tagline: old.tagline || "Sayur Segar, Belanja Praktis"
+    tagline: taglineInput?.value.trim() || "Sayur Segar, Belanja Praktis"
   };
-
-  files.tagline =
-    taglineInput?.value.trim() ||
-    "Sayur Segar, Belanja Praktis";
-
-  const keys = Object.keys(inputs);
-  let index = 0;
-
-  function next(){
-    if(index >= keys.length){
-      localStorage.setItem(
-        "aykFrontSettings",
-        JSON.stringify(files)
-      );
-
-      fs = files;
-
-      toast("Tampilan depan berhasil disimpan");
-
-      setTimeout(() => {
-        landing();
-      }, 300);
-
-      return;
+  try{
+    for(const key of Object.keys(inputs)){
+      const file = inputs[key]?.files?.[0];
+      if(!file) continue;
+      files[key] = await uploadToCloudinary(file);
     }
-
-    const key = keys[index++];
-    const input = inputs[key];
-    const file = input?.files?.[0];
-
-    if(!file){
-      next();
-      return;
-    }
-
-    if(!file.type.startsWith("image/")){
-      return toast("File "+key+" harus berupa gambar");
-    }
-
-    const reader = new FileReader();
-
-    reader.onload = function(e){
-      files[key] = e.target.result;
-      next();
-    };
-
-    reader.readAsDataURL(file);
+    localStorage.setItem("aykFrontSettings", JSON.stringify(files));
+    fs = files;
+    toast("Tampilan depan berhasil disimpan ke Cloudinary");
+    setTimeout(() => landing(), 300);
+  }catch(e){
+    console.error("Cloudinary tampilan depan:",e);
+    toast("Gagal menyimpan gambar: "+e.message);
   }
-
-  next();
 }
   function mapProduct(r){return {id:r.id,name:r.nama,price:Number(r.harga||0),cost:Number(r.modal||0),stock:Number(r.stock||0),emoji:r.emoji||"🥦",unit:r.satuan||"kg",package5k:r.paket5k_aktif!==false,packageUnit:r.paket5k_satuan||((r.satuan||"").toLowerCase()==="ikat"?"ikat":((r.satuan||"").toLowerCase()==="kg"?"250 gram":"1 paket")),category:r.kategori||"",foto:r.foto||"",aktif:r.aktif!==false,basePrice:Number(r.harga||0),baseCost:Number(r.modal||0),baseStock:Number(r.stock||0)}}
 async function loadOnlineData(){
@@ -201,22 +177,23 @@ const rp=n=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maxim
 function save(){localStorage.setItem("aykProducts",JSON.stringify(products));localStorage.setItem("aykOrders",JSON.stringify(orders))}
 async function syncProduct(p){if(!sbReady)return;if(adminMode==="cabang"&&currentBranchId!=="pusat"){let payload={cabang_id:currentBranchId,produk_id:p.id,harga_khusus:p.price,harga_modal:p.cost,stock:p.stock};const {error}=await sb.from("produk_cabang").upsert(payload,{onConflict:"cabang_id,produk_id"});if(error)throw error;return;}const {error}=await sb.from("produk").update({harga:p.price,modal:p.cost,stock:p.stock,satuan:p.unit,paket5k_aktif:p.package5k,paket5k_satuan:p.packageUnit,foto:p.foto||""}).eq("id",p.id);if(error)throw error}
 async function syncProductForCurrentBranch(p){if(!sbReady)return;if(String(currentBranchId)!=="pusat"){let ov=branchOverrides[String(p.id)]||{};let payload={cabang_id:currentBranchId,produk_id:p.id,harga_khusus:ov.price!=null?ov.price:null,harga_modal:ov.cost!=null?ov.cost:Number(p.baseCost??p.cost??0),stock:p.stock};const {error}=await sb.from("produk_cabang").upsert(payload,{onConflict:"cabang_id,produk_id"});if(error)throw error;}else{const {error}=await sb.from("produk").update({stock:p.stock}).eq("id",p.id);if(error)throw error;}}
-async function uploadProductPhoto(id){if(adminMode!=="pusat")return toast("Upload foto dilakukan oleh Admin Pusat");
+async function uploadProductPhoto(id){
+  if(adminMode!=="pusat")return toast("Upload foto dilakukan oleh Admin Pusat");
   const input=document.getElementById("foto"+id), file=input?.files?.[0];
   if(!file)return toast("Pilih foto terlebih dahulu");
   if(!sbReady)return toast("Supabase belum tersambung");
-  if(!file.type.startsWith("image/"))return toast("File harus berupa gambar");
-  if(file.size>5*1024*1024)return toast("Ukuran foto maksimal 5 MB");
   const p=products.find(x=>x.id==id); if(!p)return;
-  const ext=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
-  const path=id+"/"+Date.now()+"."+ext;
   try{
-    const {error:ue}=await sb.storage.from("produk").upload(path,file,{upsert:true,contentType:file.type});
-    if(ue)throw ue;
-    const {data}=sb.storage.from("produk").getPublicUrl(path);
-    p.foto=data.publicUrl;
-    await syncProduct(p); save(); adminPage("prod",document.querySelectorAll(".tab")[1]); toast("Foto produk tersimpan online");
-  }catch(e){console.error(e);toast("Gagal upload foto: "+e.message+". Pastikan bucket 'produk' sudah dibuat Public.")}
+    toast("Mengunggah foto produk...");
+    p.foto=await uploadToCloudinary(file);
+    await syncProduct(p);
+    save();
+    adminPage("prod",document.querySelectorAll(".tab")[1]);
+    toast("Foto produk tersimpan di Cloudinary");
+  }catch(e){
+    console.error("Upload foto produk:",e);
+    toast("Gagal upload foto: "+e.message);
+  }
 }
 async function insertProduct(p){if(!sbReady)return;const {data,error}=await sb.from("produk").insert({nama:p.name,kategori:p.category||"sayuran",harga:p.price,modal:p.cost,stock:p.stock,satuan:p.unit,aktif:true,paket5k_aktif:p.package5k,paket5k_satuan:p.packageUnit}).select().single();if(error)throw error; p.id=data.id}
 async function syncOrder(o){
@@ -2921,7 +2898,7 @@ function getShippingByDistance(subtotal){if(subtotal>=shipping.free)return {fee:
 function updateCheckoutTotal(){let sub=getCartSubtotal(),r=getShippingByDistance(sub),box=document.getElementById("checkoutTotal"),info=document.getElementById("shipInfo");if(box)box.innerHTML=`<h3>Subtotal: ${rp(sub)}</h3><h3>Ongkir: ${r.fee===null?"Isi alamat pengiriman":r.fee===0?"GRATIS":rp(r.fee)}</h3><h3>Total bayar: ${r.fee===null?"-":rp(sub+r.fee)}</h3>`;if(info)info.innerHTML=r.reason+(r.distance!==null?"<br><small>0–3 km: "+rp(shipping.z1)+" · 3–7 km: "+rp(shipping.z2)+" · >7–15 km: "+rp(shipping.z3)+" · >15 km: "+rp(shipping.z4)+"</small>":"")}
 function getShipping(zone,subtotal){return getShippingByDistance(subtotal).fee??0}
 function showPayInfo(){let m=document.getElementById("payMethod")?.value,e=document.getElementById("payInfo");if(!e)return;if(m==="TRANSFER"){e.style.display="block";e.innerHTML=`<b>Transfer Bank</b><br>${payment.bank} — ${payment.account}<br>a.n. ${payment.holder}`}else if(m==="QRIS"){e.style.display="block";e.innerHTML=`<b>QRIS</b><br>${payment.qris}<br><small>Setelah pembayaran, konfirmasi kepada admin.</small>`}else{e.style.display="none";e.innerHTML=""}}
-async function finishOrder(){let n=document.getElementById("bn").value.trim(),p=document.getElementById("bp").value.trim(),a=document.getElementById("ba").value.trim(),method=document.getElementById("payMethod").value,file=document.getElementById("proof").files[0];if(!n||!p||!a)return toast("Lengkapi data pembeli");if(!Object.keys(cart).length)return toast("Keranjang kosong");if(method!=="COD"&&!file)return toast("Upload bukti pembayaran");let sub=getCartSubtotal();let ship=await calculateShippingFromAddress(a);if(!ship)return toast("Alamat pengiriman tidak ditemukan");let shippingResult=getShippingByDistance(sub);if(shippingResult.fee===null)return toast("Ongkir belum bisa dihitung dari alamat");let ongkir=shippingResult.fee,zone=shippingResult.distance===null?"gratis":shippingResult.distance<=3?"z1":shippingResult.distance<=7?"z2":shippingResult.distance<=15?"z3":"z4",saveOrder=async(proof)=>{let profit=0,items=[];for(let x of cartLines()){let stockNeed=x.q,p=x.p;if(p.stock<stockNeed)return toast("Stok tidak cukup: "+p.name);let stockBefore=p.stock;p.stock-=stockNeed;let stockAfter=p.stock;let cost=p.cost||0;if(x.type==="package"){let u=(p.packageUnit||"").toLowerCase();let m=u.match(/([0-9]+(?:\.[0-9]+)?)\s*gram/);if(m&&(String(p.unit||"").toLowerCase()==="kg")){cost=cost*(parseFloat(m[1])/1000)}else if(m&&String(p.unit||"").toLowerCase()==="gram"){cost=cost*(parseFloat(m[1])/1000)}else{cost=cost} }profit+=(x.price-cost)*x.q;items.push({id:p.id,name:p.name,qty:x.q,type:x.type,price:x.price,cost:cost,package:x.type==="package",packageUnit:x.packageUnit||"",stockBefore:stockBefore,stockAfter:stockAfter})}let status=method==="COD"?"Menunggu diproses":"Menunggu konfirmasi pembayaran";let o={id:"AYK-"+Date.now().toString().slice(-6),date:new Date().toLocaleString("id-ID"),name:n,phone:p,address:a,branchId:currentBranchId,branchName:branchName(currentBranchId),latitude:parseFloat(document.getElementById("bLat")?.value||"")||null,longitude:parseFloat(document.getElementById("bLng")?.value||"")||null,subtotal:sub,shipping:ongkir,shippingZone:zone,total:sub+ongkir,profit,items,payment:method,status,proof:proof||""};try{if(sbReady){for(let x of cartLines()) await syncProductForCurrentBranch(x.p);await syncOrder(o)}orders.unshift(o);cart={};save();document.getElementById("cartModal").remove();renderShop();toast(sbReady?"Pesanan tersimpan online":"Pesanan berhasil dibuat")}catch(e){console.error(e);toast("Gagal menyimpan online: "+e.message);await loadOnlineData()}};if(file){let r=new FileReader();r.onload=()=>saveOrder(r.result);r.readAsDataURL(file)}else saveOrder("")}
+async function finishOrder(){let n=document.getElementById("bn").value.trim(),p=document.getElementById("bp").value.trim(),a=document.getElementById("ba").value.trim(),method=document.getElementById("payMethod").value,file=document.getElementById("proof").files[0];if(!n||!p||!a)return toast("Lengkapi data pembeli");if(!Object.keys(cart).length)return toast("Keranjang kosong");if(method!=="COD"&&!file)return toast("Upload bukti pembayaran");let sub=getCartSubtotal();let ship=await calculateShippingFromAddress(a);if(!ship)return toast("Alamat pengiriman tidak ditemukan");let shippingResult=getShippingByDistance(sub);if(shippingResult.fee===null)return toast("Ongkir belum bisa dihitung dari alamat");let ongkir=shippingResult.fee,zone=shippingResult.distance===null?"gratis":shippingResult.distance<=3?"z1":shippingResult.distance<=7?"z2":shippingResult.distance<=15?"z3":"z4",saveOrder=async(proof)=>{let profit=0,items=[];for(let x of cartLines()){let stockNeed=x.q,p=x.p;if(p.stock<stockNeed)return toast("Stok tidak cukup: "+p.name);let stockBefore=p.stock;p.stock-=stockNeed;let stockAfter=p.stock;let cost=p.cost||0;if(x.type==="package"){let u=(p.packageUnit||"").toLowerCase();let m=u.match(/([0-9]+(?:\.[0-9]+)?)\s*gram/);if(m&&(String(p.unit||"").toLowerCase()==="kg")){cost=cost*(parseFloat(m[1])/1000)}else if(m&&String(p.unit||"").toLowerCase()==="gram"){cost=cost*(parseFloat(m[1])/1000)}else{cost=cost} }profit+=(x.price-cost)*x.q;items.push({id:p.id,name:p.name,qty:x.q,type:x.type,price:x.price,cost:cost,package:x.type==="package",packageUnit:x.packageUnit||"",stockBefore:stockBefore,stockAfter:stockAfter})}let status=method==="COD"?"Menunggu diproses":"Menunggu konfirmasi pembayaran";let o={id:"AYK-"+Date.now().toString().slice(-6),date:new Date().toLocaleString("id-ID"),name:n,phone:p,address:a,branchId:currentBranchId,branchName:branchName(currentBranchId),latitude:parseFloat(document.getElementById("bLat")?.value||"")||null,longitude:parseFloat(document.getElementById("bLng")?.value||"")||null,subtotal:sub,shipping:ongkir,shippingZone:zone,total:sub+ongkir,profit,items,payment:method,status,proof:proof||""};try{if(sbReady){for(let x of cartLines()) await syncProductForCurrentBranch(x.p);await syncOrder(o)}orders.unshift(o);cart={};save();document.getElementById("cartModal").remove();renderShop();toast(sbReady?"Pesanan tersimpan online":"Pesanan berhasil dibuat")}catch(e){console.error(e);toast("Gagal menyimpan online: "+e.message);await loadOnlineData()}};if(file){try{toast("Mengunggah bukti pembayaran...");const proofUrl=await uploadToCloudinary(file);await saveOrder(proofUrl)}catch(e){console.error("Upload bukti pembayaran:",e);toast("Gagal upload bukti pembayaran: "+e.message)}}else await saveOrder("")}
 async function cancelBuyerOrder(id){let o=orders.find(x=>x.id===id);if(!o)return;if(o.status!=="Menunggu diproses"){return toast("Pesanan sudah diproses dan tidak dapat dibatalkan")};if(!confirm("Batalkan pesanan "+id+"? Stok akan dikembalikan."))return;try{for(let i of (o.items||[])){let p=products.find(x=>String(x.id)===String(i.id));if(!p){p=products.find(x=>x.name===i.name)}if(p){p.stock=Number(p.stock||0)+Number(i.qty||0);if(sbReady)await syncProductForCurrentBranch(p)}}o.status="Dibatalkan";save();if(sbReady){await syncOrderStatus(id,"Dibatalkan")}toast("Pesanan dibatalkan dan stok dikembalikan");if(document.getElementById("buyerOrders")){document.getElementById("buyerOrders").remove();showBuyerOrders()}if(role==="admin")adminPage("orders",document.querySelectorAll(".tab")[2])}catch(e){console.error(e);toast("Gagal membatalkan pesanan: "+e.message);await loadOnlineData()}}
 function showBuyerOrders(){
   const existing=document.getElementById("buyerOrders");
@@ -3256,7 +3233,7 @@ Paket 5K aktif
 <input id="foto${p.id}" class="input" type="file" accept="image/*">
 
 <button class="btn light full" onclick="uploadProductPhoto(${p.id})">
-📤 Upload Foto ke Supabase
+📤 Upload Foto ke Cloudinary
 </button>
 
 <br>
