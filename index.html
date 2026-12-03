@@ -3160,6 +3160,7 @@ function adminApp(){
       ${adminMode==="pusat"
         ? `<button class="tab" onclick="adminPage('branches',this)">🏪 Cabang</button>`
         : ""}
+      <button class="tab" onclick="adminPage('kelilingReports',this)">📋 Laporan Keliling</button>
       <button class="tab" onclick="adminPage('live',this)">🔴 LIVE</button>
       <button class="tab" onclick="adminPage('report',this)">📈 Laporan</button>
     </div>
@@ -3178,6 +3179,7 @@ function adminApp(){
   btn.classList.add("active");
   let c=document.getElementById("adminContent");
   if(which==="live"){aykLiveAdminPage(c);return;}
+  if(which==="kelilingReports"){adminKelilingReports();return;}
   if(which==="dash"){
     let visibleOrders=orders.filter(o=>adminMode==="pusat"||String(o.branchId||"pusat")===String(currentBranchId));
     let om=visibleOrders.reduce((s,o)=>s+o.total,0),pr=visibleOrders.reduce((s,o)=>s+o.profit,0);
@@ -4127,6 +4129,7 @@ function printOrder(id){
   if(!w)return toast("Izinkan pop-up untuk mencetak");
   const items=(o.items||[]).map(i=>`<tr><td>${i.name}${i.package?" (Paket 5K)":""}</td><td>${i.qty}</td><td>${rp((i.price||0)*i.qty)}</td></tr>`).join("");
   w.document.write(`<html><head><title>${o.id} - AYK SAYUR</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#222}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{padding:8px;border-bottom:1px solid #ddd;text-align:left}td:last-child,th:last-child{text-align:right}.total{font-size:18px;font-weight:bold}</style></head><body><h2>🥬 AYK SAYUR</h2><h3>Struk Pesanan ${o.id}</h3><p>${o.date||""}<br>${o.name||""}<br>${o.phone||""}<br>${o.address||""}</p><table><tr><th>Produk</th><th>Qty</th><th>Total</th></tr>${items}<tr><td colspan="2">Subtotal</td><td>${rp(o.subtotal||0)}</td></tr><tr><td colspan="2">Ongkir</td><td>${rp(o.shipping||0)}</td></tr><tr class="total"><th colspan="2">TOTAL</th><th>${rp(o.total||0)}</th></tr></table><p>Pembayaran: ${o.payment||"COD"}<br>Status: ${o.status||""}</p><script src="./keliling-daily-report.js?v=1"></script>
+<script src="./keliling-admin-reports.js?v=1"></script>
 </body></html>`);
   w.document.close();
   w.focus();
