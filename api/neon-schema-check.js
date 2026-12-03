@@ -18,7 +18,7 @@ export default async function handler(req, res) {
     `;
     const columns = await sql`
       select table_name, column_name, data_type, is_nullable,
-             column_default
+             column_default, is_identity, identity_generation
       from information_schema.columns
       where table_schema = 'public'
       order by table_name, ordinal_position
