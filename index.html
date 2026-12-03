@@ -2400,56 +2400,44 @@ function initBuyerKelilingMap(){
   let penjualDipilih="semua";
 
   async function loadPenjual(){
-
-    const {data,error}=await sb
-      .from("penjual_keliling")
-      .select("id,nama,wilayah,aktif")
-      .eq("aktif",true)
-      .order("nama");
-
-    if(error){
-
-      console.error(
-        "Gagal mengambil data penjual:",
-        error
-      );
-
-      return;
+    try{
+      const response=await fetch("/api/neon-keliling-public",{cache:"no-store"});
+      const result=await response.json();
+      if(!response.ok||!result?.ok)throw new Error(result?.error||"Data penjual Neon tidak tersedia.");
+      penjualList=result.sellers||[];
+      window.neonKelilingPublicData=result;
+      console.log("DATA PENJUAL NEON:",penjualList);
+      if(!pilih)return;
+      if(message)message.textContent=penjualList.length
+        ? "Pilih nama penjual untuk melihat posisi dan stok barang."
+        : "Belum ada penjual keliling aktif. Data penjual akan tampil setelah ditambahkan.";
+      pilih.innerHTML=`
+        <option value="">${penjualList.length?"-- Pilih penjual keliling --":"Belum ada penjual aktif"}</option>
+        ${penjualList.map(p=>`<option value="${p.id}">${p.nama} — ${p.wilayah||"Wilayah belum diatur"}</option>`).join("")}
+      `;
+    }catch(error){
+      console.error("Gagal mengambil data penjual Neon:",error);
+      if(message)message.textContent="Data penjual keliling belum dapat dimuat.";
     }
-
-    penjualList=data||[];
-console.log("DATA PENJUAL:", penjualList);
-    if(!pilih)return;
-    if(message)message.textContent=penjualList.length
-      ? "Pilih nama penjual untuk melihat posisi dan stok barang."
-      : "Belum ada penjual keliling aktif. Admin perlu mengaktifkan atau menambahkan penjual.";
-
-    pilih.innerHTML=`
-      <option value="">
-        ${penjualList.length?"-- Pilih penjual keliling --":"Belum ada penjual aktif"}
-      </option>
-      ${
-        penjualList.map(p=>`
-          <option value="${p.id}">
-            ${p.nama} — ${p.wilayah||"Wilayah belum diatur"}
-          </option>
-        `).join("")
-      }
-    `;
-
   }
 
-async function loadBuyerKelilingProducts(penjualId){
+async async function loadBuyerKelilingProducts(penjualId){
   const box=document.getElementById("buyerKelilingProducts");
   if(!box)return;
   if(!penjualId||penjualId==="semua"){box.innerHTML="<p>Silakan pilih satu penjual keliling.</p>";return;}
   box.innerHTML="<p>⏳ Memuat barang yang dibawa penjual...</p>";
   try{
-    const seller=penjualList.find(x=>String(x.id)===String(penjualId));
+    const publicData=window.neonKelilingPublicData;
+    const result=publicData?.ok?publicData:await (async()=>{
+      const response=await fetch("/api/neon-keliling-public",{cache:"no-store"});
+      const data=await response.json();
+      if(!response.ok||!data?.ok)throw new Error(data?.error||"Gagal membaca stok Neon.");
+      window.neonKelilingPublicData=data;
+      return data;
+    })();
+    const seller=(result.sellers||[]).find(x=>String(x.id)===String(penjualId));
     const sellerName=seller?.nama||"Penjual Keliling";
-    const {data,error}=await sb.from("stok_penjual_keliling").select("produk_id,stok,harga_jual").eq("penjual_id",penjualId).gt("stok",0);
-    if(error)throw error;
-    const stok=data||[];
+    const stok=(result.stock||[]).filter(x=>String(x.penjual_id)===String(penjualId)&&Number(x.stok)>0);
     if(!stok.length){box.innerHTML="<p>Penjual belum memiliki stok barang.</p>";return;}
     box.innerHTML=stok.map(row=>{
       const p=products.find(x=>String(x.id)===String(row.produk_id));
@@ -2466,27 +2454,27 @@ async function loadBuyerKelilingProducts(penjualId){
         <button class="btn green full" style="margin-top:8px" onclick="addBuyerKelilingCart('${p.id}',${Number(row.stok)},${price},'${penjualId}','${String(sellerName).replace(/'/g,"&#39;")}','${String(p.name).replace(/'/g,"&#39;")}','${p.unit||"unit"}','${p.emoji||"🥬"}')">+ Masukkan ke Keranjang</button>
       </div>`;
     }).filter(Boolean).join("")||"<p>Data produk tidak ditemukan.</p>";
-  }catch(e){console.error("Gagal memuat barang:",e);box.innerHTML="<p>Gagal memuat barang: "+e.message+"</p>";}
+  }catch(e){
+    console.error("Gagal memuat barang dari Neon:",e);
+    box.innerHTML="<p>Gagal memuat barang: "+e.message+"</p>";
+  }
 }
 
   async function updateMarkers(){
 
-    const {data,error}=await sb
-      .from("lokasi_penjual_keliling")
-      .select("penjual_id,latitude,longitude,aktif,updated_at")
-      .eq("aktif",true);
-
-    if(error){
-
-      console.error(
-        "Gagal mengambil lokasi penjual:",
-        error
-      );
-
+    let locations=[];
+    try{
+      const response=await fetch("/api/neon-keliling-public",{cache:"no-store"});
+      const result=await response.json();
+      if(!response.ok||!result?.ok)throw new Error(result?.error||"Lokasi Neon tidak tersedia.");
+      window.neonKelilingPublicData=result;
+      locations=result.locations||[];
+    }catch(error){
+      console.error("Gagal mengambil lokasi penjual dari Neon:",error);
       return;
     }
 
-    (data||[]).forEach(lokasi=>{
+    locations.forEach(lokasi=>{
 
       const id=String(lokasi.penjual_id);
 
