@@ -191,7 +191,7 @@ if(!kle){
     localStorage.setItem("aykOrders",JSON.stringify(orders));
     if(role==="buyer") renderShop();
     if(role==="admin") adminApp();
-  }catch(e){console.error(e);toast("Gagal mengambil data Supabase: "+e.message);}
+  }catch(e){console.error("AYK SUPABASE LOAD ERROR",e);const detail=[e?.message,e?.code?"Kode: "+e.code:"",e?.details?"Detail: "+e.details:"",e?.hint?"Petunjuk: "+e.hint:""].filter(Boolean).join(" | ");toast("Gagal mengambil data Supabase: "+(detail||String(e)));}
 }
 
 let shipping=JSON.parse(localStorage.getItem("aykShipping")||"null")||{z1:3000,z2:5000,z3:10000,z4:15000,free:1000000,promoFree:false};
