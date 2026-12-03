@@ -1,0 +1,60 @@
+import { createClient } from "@supabase/supabase-js";
+import { neon } from "@neondatabase/serverless";
+
+const TABLES = [
+  "cabang",
+  "produk",
+  "produk_cabang",
+  "admin_cabang",
+  "admin_cabang_auth",
+  "kurir",
+  "penjual_keliling",
+  "stok_penjual_keliling",
+  "pesanan",
+  "lokasi_penjual_keliling",
+  "riwayat_lokasi_penjual_keliling",
+  "transaksi_penjual_keliling",
+  "biaya_operasional",
+  "pengaturan_admin",
+  "laporan_harian_keliling"
+];
+
+export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ ok: false, error: "Method not allowed" });
+  }
+  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, DATABASE_URL } = process.env;
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !DATABASE_URL) {
+    return res.status(500).json({ ok: false, error: "Database source/target is not configured" });
+  }
+  try {
+    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+    const sql = neon(DATABASE_URL);
+    const results = await Promise.all(TABLES.map(async (table) => {
+      const [source, target] = await Promise.all([
+        supabase.from(table).select("*", { count: "exact", head: true }),
+        sql`select count(*)::bigint as count from ${sql(table)}`.catch(error => ({ __error: String(error?.message || "Target table unavailable") }))
+      ]);
+      return {
+        table,
+        supabase: source.error ? null : source.count,
+        neon: Array.isArray(target) ? Number(target[0]?.count || 0) : null,
+        sourceError: source.error ? String(source.error.message).slice(0, 160) : undefined,
+        targetError: target?.__error ? String(target.__error).slice(0, 160) : undefined
+      };
+    }));
+    return res.status(200).json({
+      ok: true,
+      mode: "read-only-count-audit",
+      note: "No rows were copied, changed, or deleted.",
+      tables: results
+    });
+  } catch (error) {
+    console.error("AYK migration audit failed", error);
+    return res.status(500).json({ ok: false, error: "Migration audit failed" });
+  }
+}
