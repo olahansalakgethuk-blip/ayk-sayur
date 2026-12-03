@@ -1,23 +1,24 @@
 import { createClient } from "@supabase/supabase-js";
 import { neon } from "@neondatabase/serverless";
 
-const TABLES = [
-  "cabang",
-  "produk",
-  "produk_cabang",
-  "admin_cabang",
-  "admin_cabang_auth",
-  "kurir",
-  "penjual_keliling",
-  "stok_penjual_keliling",
-  "pesanan",
-  "lokasi_penjual_keliling",
-  "riwayat_lokasi_penjual_keliling",
-  "transaksi_penjual_keliling",
-  "biaya_operasional",
-  "pengaturan_admin",
-  "laporan_harian_keliling"
-];
+const TARGET_COUNTS = {
+  cabang: sql => sql`select count(*)::bigint as count from cabang`,
+  produk: sql => sql`select count(*)::bigint as count from produk`,
+  produk_cabang: sql => sql`select count(*)::bigint as count from produk_cabang`,
+  admin_cabang: sql => sql`select count(*)::bigint as count from admin_cabang`,
+  admin_cabang_auth: sql => sql`select count(*)::bigint as count from admin_cabang_auth`,
+  kurir: sql => sql`select count(*)::bigint as count from kurir`,
+  penjual_keliling: sql => sql`select count(*)::bigint as count from penjual_keliling`,
+  stok_penjual_keliling: sql => sql`select count(*)::bigint as count from stok_penjual_keliling`,
+  pesanan: sql => sql`select count(*)::bigint as count from pesanan`,
+  lokasi_penjual_keliling: sql => sql`select count(*)::bigint as count from lokasi_penjual_keliling`,
+  riwayat_lokasi_penjual_keliling: sql => sql`select count(*)::bigint as count from riwayat_lokasi_penjual_keliling`,
+  transaksi_penjual_keliling: sql => sql`select count(*)::bigint as count from transaksi_penjual_keliling`,
+  biaya_operasional: sql => sql`select count(*)::bigint as count from biaya_operasional`,
+  pengaturan_admin: sql => sql`select count(*)::bigint as count from pengaturan_admin`,
+  laporan_harian_keliling: sql => sql`select count(*)::bigint as count from laporan_harian_keliling`
+};
+const TABLES = Object.keys(TARGET_COUNTS);
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -37,7 +38,7 @@ export default async function handler(req, res) {
     const results = await Promise.all(TABLES.map(async (table) => {
       const [source, target] = await Promise.all([
         supabase.from(table).select("*", { count: "exact", head: true }),
-        sql`select count(*)::bigint as count from ${sql(table)}`.catch(error => ({ __error: String(error?.message || "Target table unavailable") }))
+        TARGET_COUNTS[table](sql).catch(error => ({ __error: String(error?.message || "Target table unavailable") }))
       ]);
       return {
         table,
