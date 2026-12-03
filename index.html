@@ -3136,10 +3136,9 @@ function showAdminLoginType(){
     if(forgot)forgot.style.display="none";
   }else{
     c.innerHTML=`
-      <label style="display:block;margin-top:12px">Email Admin Pusat</label>
-      <input id="adminEmail" class="input" type="email" autocomplete="username" placeholder="Email akun Admin Pusat">
+      <p style="margin-top:12px;color:#526052">Admin Pusat masuk menggunakan password baru yang diverifikasi melalui Neon.</p>
     `;
-    if(forgot)forgot.style.display="block";
+    if(forgot)forgot.style.display="none";
   }
 }
 
