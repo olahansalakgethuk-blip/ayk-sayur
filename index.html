@@ -73,6 +73,7 @@ let fs=JSON.parse(localStorage.getItem("aykFrontSettings")||"{}");
 let products=JSON.parse(localStorage.getItem("aykProducts")||"null")||initialProducts;
 products=products.map(p=>({...p,package5k:p.package5k!==false,packageUnit:p.packageUnit||((p.unit||"").toLowerCase()==="ikat"?"ikat":((p.unit||"").toLowerCase()==="kg"?"250 gram":"1 paket"))}));
 let orders=JSON.parse(localStorage.getItem("aykOrders")||"[]"),cart={},role=null;
+let currentAdminToken=null;
 let branches=JSON.parse(localStorage.getItem("aykBranches")||"null")||[{id:"pusat",name:"AYK SAYUR Pusat",address:"Dusun Kemiren RT 04/RW 02, Desa Kemiren, Kecamatan Srumbung, Kabupaten Magelang"}];
 let couriers=JSON.parse(localStorage.getItem("aykCouriers")||"null")||[];
 let kelilingSellers=JSON.parse(localStorage.getItem("aykKelilingSellers")||"null")||[];
@@ -2078,28 +2079,18 @@ async function checkAdmin(){
   let type=document.getElementById("adminType").value;
 
   if(type==="pusat"){
-    const email=document.getElementById("adminEmail")?.value.trim();
-    const pass=document.getElementById("adminPass").value;
-    const pusatUid="3109dc75-7519-4d32-a201-fd9007b4fc90";
-
-    if(!sbReady)return toast("Supabase belum terhubung");
-    if(!email||!pass)return toast("Email dan password wajib diisi");
-
-    const {data,error}=await sb.auth.signInWithPassword({email,password:pass});
-    if(error){console.error(error);return toast("Login Admin Pusat gagal: "+error.message);}
-    if(data.user?.id!==pusatUid){
-      await sb.auth.signOut();
-      return toast("Akun ini bukan Admin Pusat yang terdaftar");
-    }
-
-    role="admin";
-    adminMode="pusat";
-    currentBranchId="pusat";
-    await loadOnlineData();
-    adminApp();
+    const pass=document.getElementById("adminPass")?.value||"";
+    if(!pass)return toast("Password Admin Pusat wajib diisi");
+    try{
+      const response=await fetch("/api/neon-admin-login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pass})});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok||!result.ok)return toast(result.error||"Login Admin Pusat gagal.");
+      currentAdminToken=result.token;
+      role="admin";adminMode="pusat";currentBranchId="pusat";
+      await loadOnlineData();adminApp();
+    }catch(e){console.error("Login Admin Pusat Neon:",e);toast("Tidak dapat menghubungi layanan login Neon.");}
     return;
   }
-
   const email=document.getElementById("adminEmail")?.value.trim();
   const pass=document.getElementById("adminPass")?.value||"";
   if(!sbReady)return toast("Supabase belum terhubung");
@@ -3056,7 +3047,7 @@ function adminLogin(){
           id="adminPass"
           class="input"
           type="password"
-          placeholder="Masukkan password akun Supabase untuk Admin Pusat"
+          placeholder="Masukkan password baru Admin Pusat"
           style="padding-right:50px"
           onkeydown="if(event.key==='Enter')checkAdmin()"
         >
@@ -3153,10 +3144,11 @@ function showAdminLoginType(){
 }
 
 async function logoutAdmin(){
-  if(sbReady){
+  if(adminMode==="cabang"&&sbReady){
     const {error}=await sb.auth.signOut();
     if(error)console.error("Gagal keluar dari Supabase Auth:",error);
   }
+  currentAdminToken=null;
   role=null;
   adminMode="pusat";
   currentBranchId="pusat";
