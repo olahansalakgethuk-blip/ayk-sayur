@@ -44,7 +44,11 @@ export default async function handler(req, res) {
         table,
         supabase: source.error ? null : source.count,
         neon: Array.isArray(target) ? Number(target[0]?.count || 0) : null,
-        sourceError: source.error ? String(source.error.message).slice(0, 160) : undefined,
+        sourceStatus: source.status,
+        sourceStatusText: source.statusText || undefined,
+        sourceError: source.error
+          ? String(source.error.message || source.error.details || source.error.hint || source.error.code || "Supabase did not return a count; the project may be restricted or unavailable.").slice(0, 200)
+          : undefined,
         targetError: target?.__error ? String(target.__error).slice(0, 160) : undefined
       };
     }));
