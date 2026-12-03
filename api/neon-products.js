@@ -27,11 +27,20 @@ export default async function handler(req, res) {
       order by id
     `;
 
+    const [sellers,stock,locations]=await Promise.all([
+      sql`select id,nama,wilayah,aktif from penjual_keliling where aktif=true order by nama`,
+      sql`select penjual_id,produk_id,stok,harga_jual from stok_penjual_keliling where stok>0 order by penjual_id,produk_id`,
+      sql`select penjual_id,latitude,longitude,aktif,updated_at from lokasi_penjual_keliling where aktif=true`
+    ]);
+
     return json(res, 200, {
       ok: true,
       source: "neon",
       count: rows.length,
-      products: rows
+      products: rows,
+      sellers,
+      stock,
+      locations
     });
   } catch (error) {
     console.error("Neon products read failed:", error);
