@@ -36,6 +36,52 @@ export default async function handler(req,res){
     if(activeError)throw activeError;
     if(!activeSeller||activeSeller.aktif!==true)return json(res,403,{error:"Akun penjual sudah tidak aktif."});
 
+    if(action==="save-opening-stock"||action==="submit-daily-report"){
+      const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+      const {data:sellerInfo,error:sellerInfoError}=await db.from("penjual_keliling").select("cabang_id").eq("id",sellerId).single();
+      if(sellerInfoError)throw sellerInfoError;
+      if(!Array.isArray(items)||items.length<1||items.length>300)return json(res,400,{error:"Daftar produk stok tidak valid."});
+      const clean=items.map(x=>({
+        produk_id:Number(x.produk_id),nama:String(x.nama||"Produk").slice(0,120),
+        stok_awal:Number(x.stok_awal),terjual:Number(x.terjual||0),kembali:Number(x.kembali||0),
+        busuk:Number(x.busuk||0),hilang:Number(x.hilang||0),
+        harga_jual:Number(x.harga_jual),harga_modal:Number(x.harga_modal||0)
+      }));
+      if(clean.some(x=>!Number.isSafeInteger(x.produk_id)||x.produk_id<=0||
+        [x.stok_awal,x.terjual,x.kembali,x.busuk,x.hilang,x.harga_jual,x.harga_modal].some(n=>!Number.isFinite(n)||n<0)||
+        x.harga_jual<=0)||new Set(clean.map(x=>x.produk_id)).size!==clean.length)
+        return json(res,400,{error:"Ada jumlah stok atau harga yang tidak valid."});
+      const {data:existing,error:existingError}=await db.from("laporan_harian_keliling").select("id,status").eq("penjual_id",sellerId).eq("tanggal",today).maybeSingle();
+      if(existingError)throw existingError;
+      if(action==="save-opening-stock"){
+        if(existing&&existing.status!=="draft"&&existing.status!=="ditolak")return json(res,409,{error:"Laporan hari ini sudah dikirim dan tidak dapat diubah."});
+        const draft={penjual_id:sellerId,cabang_id:sellerInfo.cabang_id||"pusat",tanggal:today,status:"draft",items:clean.map(x=>({...x,terjual:0,kembali:0,busuk:0,hilang:0})),total_omzet:0,total_modal:0,keuntungan_kotor:0};
+        const result=existing
+          ? await db.from("laporan_harian_keliling").update(draft).eq("id",existing.id).select("id").single()
+          : await db.from("laporan_harian_keliling").insert(draft).select("id").single();
+        if(result.error)throw result.error;
+        return json(res,200,{ok:true,id:result.data.id,tanggal:today});
+      }
+      if(!existing||existing.status!=="draft")return json(res,409,{error:"Catat stok awal terlebih dahulu atau laporan sudah dikirim."});
+      const awal=Array.isArray(existing.items)?existing.items:[];
+      const byId=new Map(clean.map(x=>[String(x.produk_id),x]));
+      if(awal.length!==clean.length||awal.some(a=>!byId.has(String(a.produk_id))))return json(res,400,{error:"Daftar produk harus sama dengan stok awal."});
+      for(const a of awal){
+        const x=byId.get(String(a.produk_id));
+        if(Math.abs(x.stok_awal-Number(a.stok_awal))>0.000001)return json(res,400,{error:"Stok awal tidak boleh berubah saat tutup jualan."});
+        if(Math.abs(x.terjual+x.kembali+x.busuk+x.hilang-x.stok_awal)>0.000001)return json(res,400,{error:"Jumlah terjual + kembali + busuk + hilang harus sama dengan stok awal untuk "+x.nama+"."});
+      }
+      const omzet=clean.reduce((n,x)=>n+x.terjual*x.harga_jual,0);
+      const modal=clean.reduce((n,x)=>n+x.terjual*x.harga_modal,0);
+      const {error:updateError}=await db.from("laporan_harian_keliling").update({
+        status:"menunggu_cabang",items:clean,total_omzet:omzet,total_modal:modal,
+        keuntungan_kotor:omzet-modal,keuntungan_bersih:null,
+        catatan_penjual:String(body.catatan||"").slice(0,1000)
+      }).eq("id",existing.id).eq("status","draft");
+      if(updateError)throw updateError;
+      return json(res,200,{ok:true,id:existing.id,total_omzet:omzet,keuntungan_kotor:omzet-modal});
+    }
+
     if(action==="save-stock"){
       if(!Array.isArray(items)||items.length>300)return json(res,400,{error:"Data stok tidak valid."});
       const rows=items.map(x=>({penjual_id:sellerId,produk_id:Number(x.produk_id),stok:Number(x.stok),harga_jual:Number(x.harga_jual)}));
