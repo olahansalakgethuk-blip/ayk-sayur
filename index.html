@@ -195,6 +195,44 @@ async function uploadProductPhoto(id){
     toast("Gagal upload foto: "+e.message);
   }
 }
+
+async function migrateProductPhotoToCloudinary(id){
+  if(adminMode!=="pusat")return toast("Pemindahan foto dilakukan oleh Admin Pusat");
+  if(!sbReady)return toast("Supabase belum tersambung");
+  const p=products.find(x=>String(x.id)===String(id));
+  if(!p)return toast("Produk tidak ditemukan");
+  try{
+    toast("Mencari foto lama di Supabase...");
+    let blob=null, fileName="foto-produk.jpg";
+    if(p.foto && /^https?:\/\//i.test(p.foto)){
+      const response=await fetch(p.foto);
+      if(!response.ok)throw new Error("Foto lama tidak bisa dibaca dari URL Supabase.");
+      blob=await response.blob();
+      fileName=(p.foto.split("/").pop()||fileName).split("?")[0];
+    }else{
+      const {data:list,error:listError}=await sb.storage.from("produk").list(String(p.id),{limit:100});
+      if(listError)throw listError;
+      const item=(list||[]).find(x=>x.name && !x.name.startsWith("."));
+      if(!item)throw new Error("Di folder Supabase produk/"+p.id+" belum ditemukan file foto.");
+      fileName=item.name;
+      const {data:downloaded,error:downloadError}=await sb.storage.from("produk").download(String(p.id)+"/"+item.name);
+      if(downloadError)throw downloadError;
+      blob=downloaded;
+    }
+    if(!blob || !blob.size)throw new Error("File foto Supabase kosong.");
+    const photoFile=new File([blob],fileName,{type:blob.type||"image/jpeg"});
+    toast("Mengirim satu foto ke Cloudinary...");
+    const cloudUrl=await uploadToCloudinary(photoFile);
+    p.foto=cloudUrl;
+    await syncProduct(p);
+    save();
+    adminPage("prod",document.querySelectorAll(".tab")[1]);
+    toast("Berhasil! Satu foto dipindahkan ke Cloudinary.");
+  }catch(e){
+    console.error("Pindah foto Supabase ke Cloudinary:",e);
+    toast("Pemindahan gagal: "+(e.message||"Periksa foto dan izin bucket Supabase."));
+  }
+}
 async function insertProduct(p){if(!sbReady)return;const {data,error}=await sb.from("produk").insert({nama:p.name,kategori:p.category||"sayuran",harga:p.price,modal:p.cost,stock:p.stock,satuan:p.unit,aktif:true,paket5k_aktif:p.package5k,paket5k_satuan:p.packageUnit}).select().single();if(error)throw error; p.id=data.id}
 async function syncOrder(o){
   if(!sbReady)return;
@@ -3234,6 +3272,10 @@ Paket 5K aktif
 
 <button class="btn light full" onclick="uploadProductPhoto(${p.id})">
 📤 Upload Foto ke Cloudinary
+</button>
+
+<button class="btn green full" style="margin-top:6px" onclick="migrateProductPhotoToCloudinary(${p.id})">
+🔄 Pindahkan Foto Lama dari Supabase
 </button>
 
 <br>
