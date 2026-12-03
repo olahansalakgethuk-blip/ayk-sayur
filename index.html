@@ -4128,8 +4128,7 @@ function printOrder(id){
   const w=window.open("","_blank","width=700,height=800");
   if(!w)return toast("Izinkan pop-up untuk mencetak");
   const items=(o.items||[]).map(i=>`<tr><td>${i.name}${i.package?" (Paket 5K)":""}</td><td>${i.qty}</td><td>${rp((i.price||0)*i.qty)}</td></tr>`).join("");
-  w.document.write(`<html><head><title>${o.id} - AYK SAYUR</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#222}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{padding:8px;border-bottom:1px solid #ddd;text-align:left}td:last-child,th:last-child{text-align:right}.total{font-size:18px;font-weight:bold}</style></head><body><h2>🥬 AYK SAYUR</h2><h3>Struk Pesanan ${o.id}</h3><p>${o.date||""}<br>${o.name||""}<br>${o.phone||""}<br>${o.address||""}</p><table><tr><th>Produk</th><th>Qty</th><th>Total</th></tr>${items}<tr><td colspan="2">Subtotal</td><td>${rp(o.subtotal||0)}</td></tr><tr><td colspan="2">Ongkir</td><td>${rp(o.shipping||0)}</td></tr><tr class="total"><th colspan="2">TOTAL</th><th>${rp(o.total||0)}</th></tr></table><p>Pembayaran: ${o.payment||"COD"}<br>Status: ${o.status||""}</p><script src="./keliling-daily-report.js?v=1"></script>
-<script src="./keliling-admin-reports.js?v=1"></script>
+  w.document.write(`<html><head><title>${o.id} - AYK SAYUR</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#222}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{padding:8px;border-bottom:1px solid #ddd;text-align:left}td:last-child,th:last-child{text-align:right}.total{font-size:18px;font-weight:bold}</style></head><body><h2>🥬 AYK SAYUR</h2><h3>Struk Pesanan ${o.id}</h3><p>${o.date||""}<br>${o.name||""}<br>${o.phone||""}<br>${o.address||""}</p><table><tr><th>Produk</th><th>Qty</th><th>Total</th></tr>${items}<tr><td colspan="2">Subtotal</td><td>${rp(o.subtotal||0)}</td></tr><tr><td colspan="2">Ongkir</td><td>${rp(o.shipping||0)}</td></tr><tr class="total"><th colspan="2">TOTAL</th><th>${rp(o.total||0)}</th></tr></table><p>Pembayaran: ${o.payment||"COD"}<br>Status: ${o.status||""}</p>
 </body></html>`);
   w.document.close();
   w.focus();
@@ -4264,6 +4263,8 @@ loadOnlineData();
 
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}
 </script>
+<script src="./keliling-daily-report.js?v=1"></script>
+<script src="./keliling-admin-reports.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
 <script src="./live.js"></script>
 </body></html>
