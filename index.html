@@ -138,36 +138,55 @@ async function saveFrontSettings(){
 }
   function mapProduct(r){return {id:r.id,name:r.nama,price:Number(r.harga||0),cost:Number(r.modal||0),stock:Number(r.stock||0),emoji:r.emoji||"🥦",unit:r.satuan||"kg",package5k:r.paket5k_aktif!==false,packageUnit:r.paket5k_satuan||((r.satuan||"").toLowerCase()==="ikat"?"ikat":((r.satuan||"").toLowerCase()==="kg"?"250 gram":"1 paket")),category:r.kategori||"",foto:r.foto||"",aktif:r.aktif!==false,basePrice:Number(r.harga||0),baseCost:Number(r.modal||0),baseStock:Number(r.stock||0)}}
 async function loadOnlineData(){
-  if(!sbReady){toast("Mode lokal: Supabase belum diisi");return;}
+  // Katalog utama sekarang dibaca dari Neon. Supabase tetap hanya dipakai
+  // sementara untuk data pendukung yang belum dimigrasikan.
   try{
-    const {data,error}=await sb.from("produk").select("*").order("id");
-    if(error) throw error;
-    products=(data||[]).filter(x=>x.aktif!==false).map(mapProduct);
-    products=products.map(p=>({...p,basePrice:p.basePrice??p.price,baseStock:p.baseStock??p.stock}));
-    await loadBranches();
-    const {data:kurirData,error:ke}=await sb.from("kurir").select("*").order("id");
-if(!ke){
-  couriers=kurirData||[];
-  localStorage.setItem("aykCouriers",JSON.stringify(couriers));
-}
-const {data:kelilingData,error:kle}=await sb
-  .from("penjual_keliling")
-  .select("id,nama,whatsapp,username,wilayah,aktif,created_at,cabang_id")
-  .order("id");
+    const response=await fetch("/api/neon-products",{cache:"no-store"});
+    const result=await response.json();
+    if(!response.ok||!result?.ok||!Array.isArray(result.products)){
+      throw new Error(result?.error||"Respons katalog Neon tidak valid.");
+    }
 
-if(!kle){
-  // Jangan simpan password akun penjual di browser.
-  kelilingSellers=kelilingData||[];
-  localStorage.setItem("aykKelilingSellers",JSON.stringify(kelilingSellers));
-} 
-    if(role==="buyer"||adminMode==="cabang") await applyBranchView();
+    products=result.products
+      .filter(x=>x.aktif!==false)
+      .map(mapProduct)
+      .map(p=>({...p,basePrice:p.basePrice??p.price,baseCost:p.baseCost??p.cost,baseStock:p.baseStock??p.stock}));
+
     localStorage.setItem("aykProducts",JSON.stringify(products));
-    const {data:ord,error:oe}=await sb.from("pesanan").select("*").order("created_at",{ascending:false}).limit(100);
-    if(!oe) orders=(ord||[]).map(o=>({id:o.id,date:o.created_at?new Date(o.created_at).toLocaleString("id-ID"):"",name:o.nama_pelanggan,phone:o.whatsapp,address:o.alamat,subtotal:Number(o.subtotal||0),shipping:Number(o.ongkir||0),shippingZone:o.zona,total:Number(o.total||0),profit:Number(o.profit||0),items:o.items||[],payment:o.metode_pembayaran,status:o.status,proof:o.bukti_pembayaran||"",branchId:o.cabang_id||"pusat",branchName:o.cabang_nama||branchName(o.cabang_id||"pusat"),latitude:Number(o.latitude)||null,longitude:Number(o.longitude)||null}));
-    localStorage.setItem("aykOrders",JSON.stringify(orders));
+
+    if(sbReady){
+      try{await loadBranches();}catch(e){console.warn("Data cabang lama belum tersedia:",e);}
+      try{
+        const {data:kurirData,error:ke}=await sb.from("kurir").select("*").order("id");
+        if(!ke){couriers=kurirData||[];localStorage.setItem("aykCouriers",JSON.stringify(couriers));}
+      }catch(e){console.warn("Data kurir masih menunggu migrasi Neon:",e);}
+      try{
+        const {data:kelilingData,error:kle}=await sb
+          .from("penjual_keliling")
+          .select("id,nama,whatsapp,username,wilayah,aktif,created_at,cabang_id")
+          .order("id");
+        if(!kle){
+          // Jangan simpan password akun penjual di browser.
+          kelilingSellers=kelilingData||[];
+          localStorage.setItem("aykKelilingSellers",JSON.stringify(kelilingSellers));
+        }
+      }catch(e){console.warn("Data penjual keliling masih menunggu migrasi Neon:",e);}
+      try{
+        const {data:ord,error:oe}=await sb.from("pesanan").select("*").order("created_at",{ascending:false}).limit(100);
+        if(!oe){
+          orders=(ord||[]).map(o=>({id:o.id,date:o.created_at?new Date(o.created_at).toLocaleString("id-ID"):"",name:o.nama_pelanggan,phone:o.whatsapp,address:o.alamat,subtotal:Number(o.subtotal||0),shipping:Number(o.ongkir||0),shippingZone:o.zona,total:Number(o.total||0),profit:Number(o.profit||0),items:o.items||[],payment:o.metode_pembayaran,status:o.status,proof:o.bukti_pembayaran||"",branchId:o.cabang_id||"pusat",branchName:o.cabang_nama||branchName(o.cabang_id||"pusat"),latitude:Number(o.latitude)||null,longitude:Number(o.longitude)||null}));
+          localStorage.setItem("aykOrders",JSON.stringify(orders));
+        }
+      }catch(e){console.warn("Data pesanan masih menunggu migrasi Neon:",e);}
+    }
+
     if(role==="buyer") renderShop();
     if(role==="admin") adminApp();
-  }catch(e){console.error("AYK SUPABASE LOAD ERROR",e);const detail=[e?.message,e?.code?"Kode: "+e.code:"",e?.details?"Detail: "+e.details:"",e?.hint?"Petunjuk: "+e.hint:""].filter(Boolean).join(" | ");toast("Gagal mengambil data Supabase: "+(detail||String(e)));}
+    console.info("AYK catalog loaded from Neon:",products.length);
+  }catch(e){
+    console.error("AYK NEON LOAD ERROR",e);
+    toast("Gagal mengambil katalog Neon: "+(e?.message||String(e)));
+  }
 }
 
 let shipping=JSON.parse(localStorage.getItem("aykShipping")||"null")||{z1:3000,z2:5000,z3:10000,z4:15000,free:1000000,promoFree:false};
