@@ -2401,7 +2401,7 @@ function initBuyerKelilingMap(){
 
   async function loadPenjual(){
     try{
-      const response=await fetch("/api/neon-keliling-public",{cache:"no-store"});
+      const response=await fetch("/api/neon-products",{cache:"no-store"});
       const result=await response.json();
       if(!response.ok||!result?.ok)throw new Error(result?.error||"Data penjual Neon tidak tersedia.");
       penjualList=result.sellers||[];
@@ -2429,7 +2429,7 @@ async async function loadBuyerKelilingProducts(penjualId){
   try{
     const publicData=window.neonKelilingPublicData;
     const result=publicData?.ok?publicData:await (async()=>{
-      const response=await fetch("/api/neon-keliling-public",{cache:"no-store"});
+      const response=await fetch("/api/neon-products",{cache:"no-store"});
       const data=await response.json();
       if(!response.ok||!data?.ok)throw new Error(data?.error||"Gagal membaca stok Neon.");
       window.neonKelilingPublicData=data;
@@ -2464,7 +2464,7 @@ async async function loadBuyerKelilingProducts(penjualId){
 
     let locations=[];
     try{
-      const response=await fetch("/api/neon-keliling-public",{cache:"no-store"});
+      const response=await fetch("/api/neon-products",{cache:"no-store"});
       const result=await response.json();
       if(!response.ok||!result?.ok)throw new Error(result?.error||"Lokasi Neon tidak tersedia.");
       window.neonKelilingPublicData=result;
