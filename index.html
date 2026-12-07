@@ -155,7 +155,7 @@ async function loadOnlineData(){
 
     localStorage.setItem("aykProducts",JSON.stringify(products));
 
-    if(sbReady){
+    if(sbReady && role!=="keliling"){
       try{await loadBranches();}catch(e){console.warn("Data cabang lama belum tersedia:",e);}
       try{
         const {data:kurirData,error:ke}=await sb.from("kurir").select("*").order("id");
@@ -748,7 +748,7 @@ async function finishBuyerKelilingOrder(){
  const val=id=>document.getElementById(id)?.value.trim()||"";
  const name=val("bkcName"),phone=val("bkcPhone"),village=val("bkcVillage"),rt=val("bkcRT"),rw=val("bkcRW"),detail=val("bkcDetail"),district=val("bkcDistrict"),regency=val("bkcRegency"),province=val("bkcProvince");
  if(!name||!phone||!village||!rt||!rw||!district||!regency||!province)return toast("Lengkapi nama, WhatsApp, desa, RT/RW, kecamatan, kabupaten, dan provinsi");
- if(!sbReady)return toast("Koneksi database belum tersedia. Pesanan belum dikirim.");
+
  const address=[detail,"RT "+rt+"/RW "+rw,"Desa "+village,"Kecamatan "+district,"Kabupaten/Kota "+regency,"Provinsi "+province].filter(Boolean).join(", ");
  const sellerId=buyerKelilingCartSellerId,items=Object.values(buyerKelilingCart);
  if(!sellerId||!items.length)return toast("Pilih penjual dan barang terlebih dahulu");
@@ -2307,6 +2307,7 @@ function initBuyerKelilingMap(){
       const result=await response.json();
       if(!response.ok||!result?.ok)throw new Error(result?.error||"Data penjual Neon tidak tersedia.");
       penjualList=result.sellers||[];
+      kelilingSellers=penjualList;
       window.neonKelilingPublicData=result;
       console.log("DATA PENJUAL NEON:",penjualList);
       if(!pilih)return;
