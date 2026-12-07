@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 const json=(res,status,body)=>{res.status(status).setHeader("Content-Type","application/json");res.setHeader("Cache-Control","no-store");return res.end(JSON.stringify(body));};
 function verify(req){
   const secret=process.env.AYK_SELLER_SESSION_SECRET;if(!secret)return null;
-  const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,""),parts=token.split(".");
+  const token=String(req.headers.authorization||"").replace(/^Bearer\s+/i,""),parts=token.split(".");
   if(parts.length!==3)return null;
   const expected=Buffer.from(createHmac("sha256",secret).update(parts[0]+"."+parts[1]).digest("base64url")),actual=Buffer.from(parts[2]);
   if(expected.length!==actual.length||!timingSafeEqual(expected,actual))return null;
