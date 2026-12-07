@@ -46,7 +46,7 @@ export default async function handler(req,res){
   }
   if(action==="create"){
    const nama=String(b.nama||"").trim(),username=String(b.username||"").trim(),password=String(b.password||""),whatsapp=String(b.whatsapp||"").trim(),wilayah=String(b.wilayah||"").trim(),cabangId=String(b.cabang_id||"pusat");
-   if(!nama||nama.length>120||!username||username.length>100||!/^[a-zA-Z0-9_.-]+$/.test(username)||password.length<6||password.length>256||whatsapp.length>30||wilayah.length>120)return json(res,400,{ok:false,error:"Nama, username, password minimal 6 karakter, atau data lainnya tidak valid."});
+   const usernameValid=/^[a-zA-Z0-9_.-]+$/.test(username)||/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$/.test(username);\n   if(!nama||nama.length>120||!username||username.length>100||!usernameValid)return json(res,400,{ok:false,error:"Username harus berupa nama pengguna tanpa spasi atau alamat email yang valid."});\n   if(password.length<6||password.length>256)return json(res,400,{ok:false,error:"Password penjual minimal 6 karakter."});\n   if(whatsapp.length>30||wilayah.length>120)return json(res,400,{ok:false,error:"Nomor WhatsApp atau wilayah terlalu panjang."});
    try{
     const branch=await sql`select id from cabang where id=${cabangId} and aktif=true limit 1`;
     if(!branch.length)return json(res,400,{ok:false,error:"Cabang tidak ditemukan atau tidak aktif."});
