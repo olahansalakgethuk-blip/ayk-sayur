@@ -1,7 +1,7 @@
 import { neon } from "@neondatabase/serverless";
 import { createHmac,timingSafeEqual } from "node:crypto";
 const json=(res,status,body)=>{res.status(status).setHeader("Content-Type","application/json");res.setHeader("Cache-Control","no-store");return res.end(JSON.stringify(body));};
-function sellerFrom(req){const secret=process.env.AYK_SELLER_SESSION_SECRET;if(!secret)return null;const t=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"").split(".");if(t.length!==3)return null;const a=Buffer.from(createHmac("sha256",secret).update(t[0]+"."+t[1]).digest("base64url")),b=Buffer.from(t[2]);if(a.length!==b.length||!timingSafeEqual(a,b))return null;try{const p=JSON.parse(Buffer.from(t[1],"base64url").toString("utf8"));return p.aud==="ayk-keliling"&&p.exp>Math.floor(Date.now()/1000)?p:null;}catch{return null;}}
+function sellerFrom(req){const secret=process.env.AYK_SELLER_SESSION_SECRET;if(!secret)return null;const t=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"").split(".");if(t.length!==3)return null;const a=Buffer.from(createHmac("sha256",secret).update(t[0]+"."+t[1]).digest("base64url")),b=Buffer.from(t[2]);if(a.length!==b.length||!timingSafeEqual(a,b))return null;try{const p=JSON.parse(Buffer.from(t[1],"base64url").toString("utf8"));return p.aud==="ayk-keliling"&&p.exp>Math.floor(Date.now()/1000)?p:null;}catch{return null;}}
 export default async function handler(req,res){
  if(req.method!=="GET"){res.setHeader("Allow","GET");return json(res,405,{ok:false,error:"Method not allowed"});}
  if(!process.env.DATABASE_URL)return json(res,503,{ok:false,error:"Database Neon belum dikonfigurasi."});
