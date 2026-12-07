@@ -1015,7 +1015,9 @@ function renderKelilingStock(){
         value="${
           (window.kelilingStockData||[]).find(
             x=>String(x.produk_id)===String(p.id)
-          )?.stok ?? 0
+          )Number((window.kelilingStockData||[]).find(
+            x=>String(x.produk_id)===String(p.id)
+          )?.stok ?? 0)
         }"
         placeholder="Jumlah stok">
 
@@ -2348,7 +2350,7 @@ async function loadBuyerKelilingProducts(penjualId){
           ? `<img src="${p.foto}" alt="${p.name}" loading="lazy" decoding="async" style="width:100%;height:150px;object-fit:cover;border-radius:12px;margin-bottom:8px">`
           : `<div class="emoji" style="font-size:48px;text-align:center;padding:12px">${p.emoji||"🥬"}</div>`}
         <h3 style="margin:4px 0 8px">${p.name}</h3>
-        <p>Stok tersedia: ${row.stok} ${p.unit||"unit"}</p>
+        <p>Stok tersedia: ${Number(row.stok)||0} ${p.unit||"unit"}</p>
         <b style="font-size:18px">${rp(price)}</b>
         <button class="btn green full" style="margin-top:8px" onclick="addBuyerKelilingCart('${p.id}',${Number(row.stok)},${price},'${penjualId}','${String(sellerName).replace(/'/g,"&#39;")}','${String(p.name).replace(/'/g,"&#39;")}','${p.unit||"unit"}','${p.emoji||"🥬"}')">+ Masukkan ke Keranjang</button>
       </div>`;
