@@ -161,17 +161,7 @@ async function loadOnlineData(){
         const {data:kurirData,error:ke}=await sb.from("kurir").select("*").order("id");
         if(!ke){couriers=kurirData||[];localStorage.setItem("aykCouriers",JSON.stringify(couriers));}
       }catch(e){console.warn("Data kurir masih menunggu migrasi Neon:",e);}
-      try{
-        const {data:kelilingData,error:kle}=await sb
-          .from("penjual_keliling")
-          .select("id,nama,whatsapp,username,wilayah,aktif,created_at,cabang_id")
-          .order("id");
-        if(!kle){
-          // Jangan simpan password akun penjual di browser.
-          kelilingSellers=kelilingData||[];
-          localStorage.setItem("aykKelilingSellers",JSON.stringify(kelilingSellers));
-        }
-      }catch(e){console.warn("Data penjual keliling masih menunggu migrasi Neon:",e);}
+      // Data akun penjual keliling sekarang dibaca langsung dari Neon oleh menu Admin Pusat.
       try{
         const {data:ord,error:oe}=await sb.from("pesanan").select("*").order("created_at",{ascending:false}).limit(100);
         if(!oe){
@@ -3547,111 +3537,6 @@ kelilingSellers.forEach(k=>{
 
   }catch(e){
     toast("Gagal tambah kurir: "+e.message);
-  }
-}
-async function addKelilingSeller(){
-
-  let nama=document.getElementById("knmKeliling").value.trim();
-  let whatsapp=document.getElementById("kwaKeliling").value.trim();
-  let username=document.getElementById("kuserKeliling").value.trim();
-  let password=document.getElementById("kpassKeliling").value;
-  let wilayah=document.getElementById("kwilayahKeliling").value.trim();
-  let cabang_id=document.getElementById("kcabangKeliling")?.value||"pusat";
-
-  if(!nama){
-    toast("Nama penjual wajib diisi");
-    return;
-  }
-
-  if(!username){
-    toast("Username wajib diisi");
-    return;
-  }
-
-  if(password.length<6){
-    toast("Password minimal 6 karakter");
-    return;
-  }
-
-  try{
-
-    if(sbReady){
-
-      const {data,error}=await sb.from("penjual_keliling")
-        .insert({
-          nama:nama,
-          whatsapp:whatsapp,
-          username:username,
-          password:password,
-          wilayah:wilayah,
-          cabang_id:cabang_id,
-          aktif:true
-        })
-        .select("id,nama,whatsapp,username,wilayah,aktif,created_at,cabang_id")
-        .single();
-
-      if(error)throw error;
-
-      kelilingSellers.push(data);
-
-    }else{
-
-      let k={
-        id:Date.now(),
-        nama:nama,
-        whatsapp:whatsapp,
-        username:username,
-        password:password,
-        wilayah:wilayah,
-        cabang_id:cabang_id,
-        aktif:true
-      };
-
-      kelilingSellers.push(k);
-    }
-
-    localStorage.setItem(
-      "aykKelilingSellers",
-      JSON.stringify(kelilingSellers)
-    );
-
-    toast("Penjual keliling berhasil ditambahkan");
-
-    adminPage(
-      "keliling",
-      document.querySelectorAll(".tab")[4]
-    );
-
-  }catch(e){
-
-    toast("Gagal tambah penjual keliling: "+e.message);
-
-  }
-}
-async function toggleCourier(id){
-let k=couriers.find(x=>String(x.id)===String(id));
-  if(!k)return;
-
-  let status=!k.aktif;
-
-  try{
-    if(sbReady){
-      const {error}=await sb.from("kurir")
-        .update({aktif:status})
-        .eq("id",id);
-
-      if(error)throw error;
-    }
-
-    k.aktif=status;
-    localStorage.setItem("aykCouriers",JSON.stringify(couriers));
-
-    toast(status?"Kurir diaktifkan":"Kurir dinonaktifkan");
-
-    adminPage("courier",document.querySelectorAll(".tab")[3]);
-
-  }catch(e){
-    toast("Gagal mengubah status kurir: "+e.message);
   }
 }
 async function editKelilingSellerWilayah(id){
