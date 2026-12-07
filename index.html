@@ -2687,11 +2687,24 @@ function openCart(){
 
         </select>
 
-        <textarea id="ba"
-                  class="input"
-                  rows="3"
-                  placeholder="Alamat pengiriman">
-        </textarea>
+        <div id="buyerAddressFields" class="panel" style="margin-top:8px">
+          <label><b>📍 Alamat lengkap pembeli</b></label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input id="baddrVillage" class="input" placeholder="Nama desa / kelurahan" style="flex:1;min-width:0;margin-bottom:6px">
+            <button type="button" class="btn light" style="white-space:nowrap;margin-bottom:6px" onclick="cariWilayahBuyer()">🔎 Cari</button>
+          </div>
+          <div id="baddrResults"></div>
+          <div style="display:flex;gap:8px">
+            <input id="baddrRT" class="input" placeholder="RT" style="width:50%">
+            <input id="baddrRW" class="input" placeholder="RW" style="width:50%">
+          </div>
+          <input id="baddrDetail" class="input" placeholder="Dusun / nama jalan / patokan rumah">
+          <input id="baddrDistrict" class="input" placeholder="Kecamatan (otomatis, bisa diubah)">
+          <input id="baddrRegency" class="input" placeholder="Kabupaten / Kota (otomatis, bisa diubah)">
+          <input id="baddrProvince" class="input" placeholder="Provinsi (otomatis, bisa diubah)">
+          <p id="baddrStatus"><small>Ketik nama desa lalu tekan Cari, kemudian pilih desa yang benar.</small></p>
+        </div>
+        <textarea id="ba" class="input" rows="2" style="display:none"></textarea>
 
         <div class="panel" id="shippingPanel">
 
@@ -2871,16 +2884,60 @@ function getShippingByDistance(subtotal){if(subtotal>=shipping.free)return {fee:
 function updateCheckoutTotal(){let sub=getCartSubtotal(),r=getShippingByDistance(sub),box=document.getElementById("checkoutTotal"),info=document.getElementById("shipInfo");if(box)box.innerHTML=`<h3>Subtotal: ${rp(sub)}</h3><h3>Ongkir: ${r.fee===null?"Isi alamat pengiriman":r.fee===0?"GRATIS":rp(r.fee)}</h3><h3>Total bayar: ${r.fee===null?"-":rp(sub+r.fee)}</h3>`;if(info)info.innerHTML=r.reason+(r.distance!==null?"<br><small>0–3 km: "+rp(shipping.z1)+" · 3–7 km: "+rp(shipping.z2)+" · >7–15 km: "+rp(shipping.z3)+" · >15 km: "+rp(shipping.z4)+"</small>":"")}
 function getShipping(zone,subtotal){return getShippingByDistance(subtotal).fee??0}
 function showPayInfo(){let m=document.getElementById("payMethod")?.value,e=document.getElementById("payInfo");if(!e)return;if(m==="TRANSFER"){e.style.display="block";e.innerHTML=`<b>Transfer Bank</b><br>${payment.bank} — ${payment.account}<br>a.n. ${payment.holder}`}else if(m==="QRIS"){e.style.display="block";e.innerHTML=`<b>QRIS</b><br>${payment.qris}<br><small>Setelah pembayaran, konfirmasi kepada admin.</small>`}else{e.style.display="none";e.innerHTML=""}}
+let buyerAddressVillageResults=[];
+function pilihWilayahBuyer(index){
+ const item=buyerAddressVillageResults[index];if(!item)return;
+ const a=item.address||{};
+ const desa=a.village||a.town||a.hamlet||a.suburb||a.municipality||item.name||"";
+ const kec=a.city_district||a.subdistrict||a.district||a.municipality||"";
+ const kab=a.county||a.city||a.state_district||"";
+ const prov=a.state||"";
+ const set=(id,value)=>{const el=document.getElementById(id);if(el&&value)el.value=String(value).replace(/^(Kabupaten|Kota)\\s+/i,"");};
+ set("baddrVillage",desa);set("baddrDistrict",kec);set("baddrRegency",kab);set("baddrProvince",prov);
+ const results=document.getElementById("baddrResults");if(results)results.innerHTML="";
+ const status=document.getElementById("baddrStatus");if(status)status.textContent="✅ Desa dipilih. Periksa kecamatan, kabupaten, dan provinsi.";
+}
+async function cariWilayahBuyer(){
+ const village=document.getElementById("baddrVillage")?.value.trim();
+ const status=document.getElementById("baddrStatus"),resultsBox=document.getElementById("baddrResults");
+ if(!village)return toast("Masukkan nama desa terlebih dahulu");
+ if(status)status.textContent="🔎 Mencari pilihan desa...";if(resultsBox)resultsBox.innerHTML="";
+ try{
+  const params=new URLSearchParams({format:"jsonv2",q:village+", Indonesia",countrycodes:"id",limit:"8",addressdetails:"1"});
+  const response=await fetch("https://nominatim.openstreetmap.org/search?"+params.toString(),{headers:{Accept:"application/json"}});
+  if(!response.ok)throw new Error("Layanan pencarian wilayah sedang tidak tersedia.");
+  const data=await response.json();
+  buyerAddressVillageResults=(Array.isArray(data)?data:[]).filter(x=>{const a=x.address||{};return a.country_code==="id"&&(a.village||a.town||a.hamlet||a.suburb||a.municipality||x.name);}).slice(0,8);
+  if(!buyerAddressVillageResults.length)throw new Error("Desa belum ditemukan. Periksa ejaan atau isi wilayah secara manual.");
+  const esc=x=>String(x||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  resultsBox.innerHTML=buyerAddressVillageResults.map((x,i)=>{const a=x.address||{},name=a.village||a.town||a.hamlet||a.suburb||a.municipality||x.name||village,detail=[a.city_district||a.subdistrict||a.district||a.municipality,a.county||a.city||a.state_district,a.state].filter(Boolean).join(", ");return '<button type="button" class="btn light full" style="text-align:left;margin:4px 0;white-space:normal" onclick="pilihWilayahBuyer('+i+')"><b>'+esc(name)+'</b><br><small>'+esc(detail)+'</small></button>';}).join("");
+  if(status)status.textContent="Pilih desa yang sesuai dengan kecamatan dan kabupaten Anda.";
+ }catch(e){if(status)status.textContent="⚠️ "+e.message+" Anda tetap bisa mengisi wilayah secara manual.";}
+}
+function susunAlamatBuyer(){
+ const val=id=>document.getElementById(id)?.value.trim()||"";
+ const village=val("baddrVillage"),rt=val("baddrRT"),rw=val("baddrRW"),district=val("baddrDistrict"),regency=val("baddrRegency"),province=val("baddrProvince"),detail=val("baddrDetail");
+ if(!village||!rt||!rw||!district||!regency||!province)return "";
+ return [detail,"RT "+rt+"/RW "+rw,"Desa "+village,"Kecamatan "+district,"Kabupaten/Kota "+regency,"Provinsi "+province].filter(Boolean).join(", ");
+}
 async function finishOrder(){
   const n=document.getElementById("bn").value.trim();
   const phone=document.getElementById("bp").value.trim();
-  const address=document.getElementById("ba").value.trim();
+  const address=susunAlamatBuyer();
+  if(!address)return toast("Lengkapi desa, RT/RW, kecamatan, kabupaten, dan provinsi.");
   const method=document.getElementById("payMethod").value;
   const file=document.getElementById("proof").files[0];
   if(!n||!phone||!address)return toast("Lengkapi data pembeli");
   if(!Object.keys(cart).length)return toast("Keranjang kosong");
   if(method!=="COD"&&!file)return toast("Upload bukti pembayaran");
   const subtotal=getCartSubtotal();
+  const village=document.getElementById("baddrVillage").value.trim(),district=document.getElementById("baddrDistrict").value.trim(),regency=document.getElementById("baddrRegency").value.trim(),province=document.getElementById("baddrProvince").value.trim();
+  try{
+    const coords=await cariKoordinatAlamatPesanan(village,district,regency,province);
+    document.getElementById("bLat").value=coords.latitude;
+    document.getElementById("bLng").value=coords.longitude;
+  }catch(e){return toast("Lokasi alamat belum dapat dipastikan: "+e.message);}
+  document.getElementById("ba").value=address;
   const location=await calculateShippingFromAddress(address);
   if(!location)return toast("Alamat pengiriman tidak ditemukan");
   const shippingResult=getShippingByDistance(subtotal);
