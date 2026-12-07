@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, scryptSync, timingSafeEqual } from "node:crypto";
 
 const json=(res,status,body)=>{res.status(status).setHeader("Content-Type","application/json");res.setHeader("Cache-Control","no-store");return res.end(JSON.stringify(body));};
 const b64=v=>Buffer.from(v).toString("base64url");
