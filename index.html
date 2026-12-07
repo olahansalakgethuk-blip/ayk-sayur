@@ -2889,14 +2889,14 @@ async function finishOrder(){
   const zone=shippingResult.distance===null?"gratis":shippingResult.distance<=3?"z1":shippingResult.distance<=7?"z2":shippingResult.distance<=15?"z3":"z4";
   const submit=async(proof)=>{
     const payload={
-      action:"checkout",name:n,phone,address,payment:method,
+      action:"order-checkout",name:n,phone,address,payment:method,
       branchId:currentBranchId,branchName:branchName(currentBranchId),
       latitude:Number(document.getElementById("bLat")?.value)||null,
       longitude:Number(document.getElementById("bLng")?.value)||null,
       shipping,zone,proof,
       items:cartLines().map(x=>({id:Number(x.id),qty:Number(x.q),type:x.type}))
     };
-    const response=await fetch("/api/neon-orders",{
+    const response=await fetch("/api/neon-check",{
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify(payload)
     });
@@ -2923,9 +2923,9 @@ async function cancelBuyerOrder(id){
   if(!phone)return toast("Masukkan nomor WhatsApp terlebih dahulu");
   if(!confirm("Batalkan pesanan "+id+"? Stok akan dikembalikan."))return;
   try{
-    const response=await fetch("/api/neon-orders",{
+    const response=await fetch("/api/neon-check",{
       method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({action:"cancel",orderId:id,phone})
+      body:JSON.stringify({action:"order-cancel",orderId:id,phone})
     });
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.ok)throw new Error(result.error||"Pesanan gagal dibatalkan.");
@@ -2958,7 +2958,7 @@ async function checkBuyerOrders(){
   if(phone.replace(/\D/g,"").length<6){list.innerHTML="<p>Masukkan nomor WhatsApp yang benar.</p>";return;}
   list.innerHTML="<p>⏳ Memeriksa pesanan...</p>";
   try{
-    const response=await fetch("/api/neon-orders?kind=buyer&phone="+encodeURIComponent(phone),{cache:"no-store"});
+    const response=await fetch("/api/neon-check?kind=orders-buyer&phone="+encodeURIComponent(phone),{cache:"no-store"});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.ok)throw new Error(result.error||"Gagal mengambil pesanan.");
     orders=result.orders||[];
@@ -3980,7 +3980,7 @@ async function refreshAdminOrders(){
   try{
     let fetched=[];
     if(currentAdminToken){
-      const response=await fetch("/api/neon-orders?kind=admin",{headers:{"Authorization":"Bearer "+currentAdminToken},cache:"no-store"});
+      const response=await fetch("/api/neon-check?kind=orders-admin",{headers:{"Authorization":"Bearer "+currentAdminToken},cache:"no-store"});
       const result=await response.json().catch(()=>({}));
       if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca pesanan Neon.");
       fetched=result.orders||[];
@@ -4012,10 +4012,10 @@ async function setStatus(id,status){
   if(!order)return;
   try{
     if(currentAdminToken){
-      const response=await fetch("/api/neon-orders",{
+      const response=await fetch("/api/neon-check",{
         method:"POST",
         headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentAdminToken},
-        body:JSON.stringify({action:"status",orderId:id,status})
+        body:JSON.stringify({action:"order-status",orderId:id,status})
       });
       const result=await response.json().catch(()=>({}));
       if(!response.ok||!result.ok)throw new Error(result.error||"Gagal menyimpan status.");
