@@ -158,11 +158,11 @@ async function loadOnlineData(){
     if(sbReady && role!=="keliling"){
       try{await loadBranches();}catch(e){console.warn("Data cabang lama belum tersedia:",e);}
       try{
-        const {data:kurirData,error:ke}=await sb.from("kurir").select("*").order("id");
+        const {data:kurirData,error:ke}=await sb.from("kurir").select("id,nama,whatsapp,aktif").order("id");
         if(!ke){couriers=kurirData||[];localStorage.setItem("aykCouriers",JSON.stringify(couriers));}
       }catch(e){console.warn("Data kurir masih menunggu migrasi Neon:",e);}
       // Data akun penjual keliling sekarang dibaca langsung dari Neon oleh menu Admin Pusat.
-      if(!(role==="admin"&&adminMode==="pusat")){
+      if(role==="courier"||(role==="admin"&&adminMode!=="pusat")){
         try{
           const {data:ord,error:oe}=await sb.from("pesanan").select("*").order("created_at",{ascending:false}).limit(100);
           if(!oe){
@@ -1996,7 +1996,7 @@ async function checkAdmin(){
       if(!response.ok||!result.ok)return toast(result.error||"Login Admin Pusat gagal.");
       currentAdminToken=result.token;
       role="admin";adminMode="pusat";currentBranchId="pusat";
-      await loadOnlineData();adminApp();
+      await loadOnlineData();await refreshAdminOrders();adminApp();
     }catch(e){console.error("Login Admin Pusat Neon:",e);toast("Tidak dapat menghubungi layanan login Neon.");}
     return;
   }
@@ -2986,7 +2986,7 @@ function renderBuyerOrders(mine){
       <small>Subtotal: ${rp(o.subtotal||o.total)} · Ongkir: ${rp(o.shipping||0)}</small><br>
       <b>Total: ${rp(o.total)}</b><br>💳 ${o.payment||"COD"}
       ${aykOrderStatusView(o.status,o.courierStatus)}
-      <div style="display:flex;gap:6px;flex-wrap:wrap">${map}${o.status==="Menunggu diproses"?`<button class="btn red" onclick="cancelBuyerOrder('${String(o.id).replace(/'/g,"\\\\'")}')">✖ Batalkan</button>`:""}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${map}${o.status==="Menunggu diproses"&&!o.sellerId?`<button class="btn red" onclick="cancelBuyerOrder('${String(o.id).replace(/'/g,"\\\\'")}')">✖ Batalkan</button>`:""}</div>
       ${o.status==="Dibatalkan"?`<small>Pesanan dibatalkan dan stok dikembalikan.</small>`:""}
     </div>`;
   }).join("")||"<p>Tidak ada pesanan untuk nomor WhatsApp tersebut.</p>";
