@@ -1013,9 +1013,7 @@ function renderKelilingStock(){
         type="number"
         min="0"
         value="${
-          (window.kelilingStockData||[]).find(
-            x=>String(x.produk_id)===String(p.id)
-          )Number((window.kelilingStockData||[]).find(
+          Number((window.kelilingStockData||[]).find(
             x=>String(x.produk_id)===String(p.id)
           )?.stok ?? 0)
         }"
