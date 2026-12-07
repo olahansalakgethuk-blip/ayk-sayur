@@ -1,10 +1,26 @@
 import { neon } from "@neondatabase/serverless";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 const json = (res, status, body) => {
   res.status(status).setHeader("Content-Type", "application/json");
   res.setHeader("Cache-Control", "no-store");
   return res.end(JSON.stringify(body));
 };
+
+function verifyAdmin(req){
+  const secret=process.env.AYK_ADMIN_SESSION_SECRET;
+  if(!secret)return false;
+  const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");
+  const parts=token.split(".");
+  if(parts.length!==3)return false;
+  const expected=Buffer.from(createHmac("sha256",secret).update(parts[0]+"."+parts[1]).digest("base64url"));
+  const supplied=Buffer.from(parts[2]);
+  if(expected.length!==supplied.length||!timingSafeEqual(expected,supplied))return false;
+  try{
+    const payload=JSON.parse(Buffer.from(parts[1],"base64url").toString("utf8"));
+    return payload.aud==="ayk-admin"&&payload.role==="admin"&&payload.sub==="admin-pusat"&&payload.exp>Math.floor(Date.now()/1000);
+  }catch{return false;}
+}
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -16,6 +32,7 @@ export default async function handler(req, res) {
     return json(res, 500, { ok: false, error: "DATABASE_URL belum dikonfigurasi." });
   }
 
+  const isAdmin=verifyAdmin(req);
   try {
     const sql = neon(process.env.DATABASE_URL);
     const rows = await sql`
@@ -37,7 +54,7 @@ export default async function handler(req, res) {
       ok: true,
       source: "neon",
       count: rows.length,
-      products: rows,
+      products: rows.map(row=>{const {modal,...publicRow}=row;return isAdmin?{...publicRow,modal}:{...publicRow};}),
       sellers,
       stock,
       locations
