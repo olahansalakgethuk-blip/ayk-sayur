@@ -1,13 +1,8 @@
 import { neon } from "@neondatabase/serverless";
-import { createHmac, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 const json=(res,status,body)=>{res.status(status).setHeader("Content-Type","application/json");res.setHeader("Cache-Control","no-store");return res.end(JSON.stringify(body));};
 const b64=v=>Buffer.from(v).toString("base64url");
-const hashPassword=password=>{
-  const salt=Buffer.from(Array.from({length:16},()=>Math.floor(Math.random()*256)));
-  const derived=scryptSync(password,salt,64,{N:16384,r:8,p:1,maxmem:64*1024*1024});
-  return "scrypt$16384$8$1$"+salt.toString("hex")+"$"+derived.toString("hex");
-};
 const checkPassword=(password,stored)=>{
   const p=String(stored||"").split("$");
   if(p.length!==6||p[0]!=="scrypt"||p[1]!=="16384"||p[2]!=="8"||p[3]!=="1")return false;
