@@ -1130,7 +1130,7 @@ function stopLokasiKeliling(){
   kelilingGeoWatchId=null;
   const sellerId=kelilingGeoSellerId;
   kelilingGeoSellerId=null;
-  if(sellerId&&sbReady&&currentKelilingToken){
+  if(sellerId&&currentKelilingToken){
     fetch("/api/keliling-actions",{
       method:"POST",
       headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentKelilingToken},
