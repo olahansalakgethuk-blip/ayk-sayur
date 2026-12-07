@@ -819,7 +819,7 @@ async function kelilingIncomingOrders(){
   <div class="panel"><h3>🗺️ Peta Lokasi Pesanan</h3><div id="kelilingOrdersMap" style="height:320px;width:100%;border-radius:12px;z-index:1"></div><small>🔴 Titik merah menunjukkan lokasi pembeli.</small></div>
   <div id="kelilingIncomingList"><p>Memuat pesanan...</p></div></div>`;
   try{
-    const response=await fetch("/api/keliling-data?kind=orders",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
+    const response=await fetch("/api/keliling-actions?kind=orders",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca pesanan Neon.");
     const orders=result.data||[],box=document.getElementById("kelilingIncomingList");if(!box)return;
@@ -965,7 +965,7 @@ function kelilingStock(){
 async function loadKelilingStock(){
   if(!currentKelilingSellerId||!currentKelilingToken){toast("Penjual keliling belum login");return;}
   try{
-    const response=await fetch("/api/keliling-data?kind=stock",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
+    const response=await fetch("/api/keliling-actions?kind=stock",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca stok Neon.");
     window.kelilingStockData=result.data||[];
@@ -1099,17 +1099,13 @@ async function saveKelilingStock(){
       if(stok>0&&hargaJual<=0)throw new Error("Isi harga jual lebih dari Rp0 untuk stok "+p.name);
       stokData.push({produk_id:p.id,stok,harga_jual:hargaJual});
     });
-    if(sbReady){
-      const response=await fetch("/api/keliling-actions",{
-        method:"POST",
-        headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentKelilingToken},
-        body:JSON.stringify({action:"save-stock",items:stokData})
-      });
-      const result=await response.json().catch(()=>({}));
-      if(!response.ok||!result.ok)throw new Error(result.error||"Gagal menyimpan stok.");
-    }else{
-      localStorage.setItem("aykKelilingStock_"+currentKelilingSellerId,JSON.stringify(stokData.map(x=>({...x,penjual_id:currentKelilingSellerId}))));
-    }
+    const response=await fetch("/api/keliling-actions",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentKelilingToken},
+      body:JSON.stringify({action:"save-stock",items:stokData})
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw new Error(result.error||"Gagal menyimpan stok ke Neon.");
     toast("Stok & harga jual berhasil disimpan");
   }catch(e){
     toast("Gagal menyimpan stok & harga: "+e.message);
@@ -1185,7 +1181,7 @@ function stopLokasiKeliling(){
 async function kelilingTransactions(){
 
   try{
-    const response=await fetch("/api/keliling-data?kind=stock",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
+    const response=await fetch("/api/keliling-actions?kind=stock",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca stok Neon.");
     window.kelilingStockData=result.data||[];
@@ -1344,7 +1340,7 @@ async function kelilingReport(){
     const periode =
   document.getElementById("kelilingReportPeriod")?.value || "today";
 
-const response=await fetch("/api/keliling-data?kind=transactions",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
+const response=await fetch("/api/keliling-actions?kind=transactions",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
 const result=await response.json().catch(()=>({}));
 if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca laporan Neon.");
 const sekarang=new Date();
@@ -1495,7 +1491,7 @@ async function renderKelilingTransactions(){
 
   try{
 
-    const response=await fetch("/api/keliling-data?kind=transactions",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
+    const response=await fetch("/api/keliling-actions?kind=transactions",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca transaksi Neon.");
     const data=result.data||[];
@@ -3339,7 +3335,7 @@ Hapus
     // Daftar akun dan lokasi penjual dibaca dari Neon.
     (async()=>{
       try{
-        const response=await fetch("/api/neon-seller-admin",{headers:{"Authorization":"Bearer "+currentAdminToken}});
+        const response=await fetch("/api/neon-check",{headers:{"Authorization":"Bearer "+currentAdminToken}});
         const result=await response.json().catch(()=>({}));
         if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca daftar penjual Neon.");
         kelilingSellers=result.sellers||[];
@@ -3408,7 +3404,7 @@ kelilingSellers.forEach(k=>{
 
     let lokasiData=[];
     try{
-      const response=await fetch("/api/neon-seller-admin",{headers:{"Authorization":"Bearer "+currentAdminToken}});
+      const response=await fetch("/api/neon-check",{headers:{"Authorization":"Bearer "+currentAdminToken}});
       const result=await response.json().catch(()=>({}));
       if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca lokasi Neon.");
       lokasiData=result.locations||[];
@@ -3547,7 +3543,7 @@ async function editKelilingSellerWilayah(id){
   if(wilayah===null)return;
   const nilai=wilayah.trim();if(!nilai)return toast("Wilayah tidak boleh kosong.");
   try{
-    const response=await fetch("/api/neon-seller-admin",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentAdminToken},body:JSON.stringify({action:"update",id:Number(id),wilayah:nilai})});
+    const response=await fetch("/api/neon-check",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentAdminToken},body:JSON.stringify({action:"update",id:Number(id),wilayah:nilai})});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.ok)throw new Error(result.error||"Gagal menyimpan wilayah.");
     seller.wilayah=result.seller.wilayah;
@@ -3560,7 +3556,7 @@ async function toggleKelilingSeller(id){
   const k=kelilingSellers.find(x=>String(x.id)===String(id));if(!k)return;
   const status=!k.aktif;
   try{
-    const response=await fetch("/api/neon-seller-admin",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentAdminToken},body:JSON.stringify({action:"toggle",id:Number(id),aktif:status})});
+    const response=await fetch("/api/neon-check",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentAdminToken},body:JSON.stringify({action:"toggle",id:Number(id),aktif:status})});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.ok)throw new Error(result.error||"Gagal mengubah status.");
     k.aktif=status;localStorage.setItem("aykKelilingSellers",JSON.stringify(kelilingSellers));
@@ -3579,7 +3575,7 @@ async function addKelilingSeller(){
   if(!username)return toast("Username wajib diisi");
   if(password.length<6)return toast("Password minimal 6 karakter");
   try{
-    const response=await fetch("/api/neon-seller-admin",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentAdminToken},body:JSON.stringify({action:"create",nama,whatsapp,username,password,wilayah,cabang_id})});
+    const response=await fetch("/api/neon-check",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentAdminToken},body:JSON.stringify({action:"create",nama,whatsapp,username,password,wilayah,cabang_id})});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membuat akun penjual Neon.");
     kelilingSellers.push(result.seller);
