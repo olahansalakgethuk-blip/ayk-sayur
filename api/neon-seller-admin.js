@@ -3,7 +3,7 @@ import { createHmac, scryptSync, timingSafeEqual } from "node:crypto";
 const json=(res,status,body)=>{res.status(status).setHeader("Content-Type","application/json");res.setHeader("Cache-Control","no-store");return res.end(JSON.stringify(body));};
 function verifyAdmin(req){
  const secret=process.env.AYK_ADMIN_SESSION_SECRET;if(!secret)return false;
- const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,""),p=token.split(".");
+ const token=String(req.headers.authorization||"").replace(/^Bearer\s+/i,""),p=token.split(".");
  if(p.length!==3)return false;
  const a=Buffer.from(createHmac("sha256",secret).update(p[0]+"."+p[1]).digest("base64url")),b=Buffer.from(p[2]);
  if(a.length!==b.length||!timingSafeEqual(a,b))return false;
