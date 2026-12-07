@@ -2743,23 +2743,10 @@ function openCart(){
                   placeholder="Alamat pengiriman">
         </textarea>
 
-        <div class="panel" id="shippingPanel">
-
-          <b>📍 Ongkir Otomatis</b><br>
-
-          <small>
-            Ongkir dihitung otomatis berdasarkan alamat pengiriman
-            yang Anda masukkan.
-          </small>
-
+        <div id="shippingPanel" style="display:none">
           <input id="bLat" type="hidden">
           <input id="bLng" type="hidden">
-
-          <div id="locationInfo"
-               style="font-size:12px;color:#555;margin-top:6px">
-            Alamat akan digunakan untuk menghitung jarak dan ongkir.
-          </div>
-
+          <div id="locationInfo" style="display:none"></div>
         </div>
 
         ${shipping.promoFree?`
@@ -2917,7 +2904,7 @@ async function geocodeAddress(address){
 async function calculateShippingFromAddress(address){let info=document.getElementById("locationInfo"),lat=document.getElementById("bLat"),lng=document.getElementById("bLng");if(info)info.textContent="🔎 Menghitung ongkir berdasarkan alamat...";let g=await geocodeAddress(address);if(!g){if(info)info.textContent="❌ Alamat tidak ditemukan. Lengkapi alamat sampai desa/kecamatan/kabupaten.";return null}lat.value=g.lat.toFixed(6);lng.value=g.lon.toFixed(6);if(info)info.innerHTML=`✅ Lokasi ditemukan: ${g.display}`;return g}
 function haversineKm(a,b,c,d){const R=6371,x=(c-a)*Math.PI/180,y=(d-b)*Math.PI/180,z=Math.sin(x/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(y/2)**2;return R*2*Math.atan2(Math.sqrt(z),Math.sqrt(1-z))}
 function branchOrigin(){return branchCoords[String(currentBranchId)]||branchCoords.pusat}
-function getShippingByDistance(subtotal){if(subtotal>=shipping.free)return {fee:0,distance:null,reason:"🎉 Gratis ongkir karena belanja minimal Rp1.000.000."};if(document.getElementById("freePromo")?.checked)return {fee:0,distance:null,reason:"🎁 Gratis ongkir promo dipilih."};let lat=Number(document.getElementById("bLat")?.value),lon=Number(document.getElementById("bLng")?.value),o=branchOrigin();if(!lat||!lon||!o)return {fee:null,distance:null,reason:"📍 Alamat pengiriman akan digunakan untuk menghitung ongkir otomatis."};let d=haversineKm(o.lat,o.lon,lat,lon),fee=d<=3?shipping.z1:d<=7?shipping.z2:d<=15?shipping.z3:shipping.z4;return {fee,distance:d,reason:`🚚 ${branchName(currentBranchId)} → ${d.toFixed(1)} km`}}
+function getShippingByDistance(subtotal){if(subtotal>=shipping.free)return {fee:0,distance:null,reason:"🎉 Gratis ongkir karena belanja minimal Rp1.000.000."};if(document.getElementById("freePromo")?.checked)return {fee:0,distance:null,reason:"🎁 Gratis ongkir promo dipilih."};let lat=Number(document.getElementById("bLat")?.value),lon=Number(document.getElementById("bLng")?.value),o=branchOrigin();if(!lat||!lon||!o)return {fee:null,distance:null,reason:""};let d=haversineKm(o.lat,o.lon,lat,lon),fee=d<=3?shipping.z1:d<=7?shipping.z2:d<=15?shipping.z3:shipping.z4;return {fee,distance:d,reason:`🚚 ${branchName(currentBranchId)} → ${d.toFixed(1)} km`}}
 function updateCheckoutTotal(){let sub=getCartSubtotal(),r=getShippingByDistance(sub),box=document.getElementById("checkoutTotal"),info=document.getElementById("shipInfo");if(box)box.innerHTML=`<h3>Subtotal: ${rp(sub)}</h3><h3>Ongkir: ${r.fee===null?"Isi alamat pengiriman":r.fee===0?"GRATIS":rp(r.fee)}</h3><h3>Total bayar: ${r.fee===null?"-":rp(sub+r.fee)}</h3>`;if(info)info.innerHTML=r.reason+(r.distance!==null?"<br><small>0–3 km: "+rp(shipping.z1)+" · 3–7 km: "+rp(shipping.z2)+" · >7–15 km: "+rp(shipping.z3)+" · >15 km: "+rp(shipping.z4)+"</small>":"")}
 function getShipping(zone,subtotal){return getShippingByDistance(subtotal).fee??0}
 function showPayInfo(){let m=document.getElementById("payMethod")?.value,e=document.getElementById("payInfo");if(!e)return;if(m==="TRANSFER"){e.style.display="block";e.innerHTML=`<b>Transfer Bank</b><br>${payment.bank} — ${payment.account}<br>a.n. ${payment.holder}`}else if(m==="QRIS"){e.style.display="block";e.innerHTML=`<b>QRIS</b><br>${payment.qris}<br><small>Setelah pembayaran, konfirmasi kepada admin.</small>`}else{e.style.display="none";e.innerHTML=""}}
