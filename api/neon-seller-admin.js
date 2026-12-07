@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { createHmac, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 const json=(res,status,body)=>{res.status(status).setHeader("Content-Type","application/json");res.setHeader("Cache-Control","no-store");return res.end(JSON.stringify(body));};
 function verifyAdmin(req){
  const secret=process.env.AYK_ADMIN_SESSION_SECRET;if(!secret)return false;
@@ -42,7 +42,7 @@ export default async function handler(req,res){
  try{
   const branch=await sql`select id from cabang where id=${cabangId} and aktif=true limit 1`;
   if(!branch.length)return json(res,400,{ok:false,error:"Cabang tidak ditemukan atau tidak aktif."});
-  const salt=Buffer.from(Array.from({length:16},()=>Math.floor(Math.random()*256))),derived=scryptSync(password,salt,64,{N:16384,r:8,p:1,maxmem:64*1024*1024});
+  const salt=randomBytes(16),derived=scryptSync(password,salt,64,{N:16384,r:8,p:1,maxmem:64*1024*1024});
   const passwordHash="scrypt$16384$8$1$"+salt.toString("hex")+"$"+derived.toString("hex");
   const rows=await sql`insert into penjual_keliling(nama,whatsapp,username,password_hash,wilayah,cabang_id,aktif) values(${nama},${whatsapp},${username},${passwordHash},${wilayah},${cabangId},true) returning id,nama,username,wilayah,cabang_id,aktif`;
   return json(res,201,{ok:true,seller:rows[0]});
