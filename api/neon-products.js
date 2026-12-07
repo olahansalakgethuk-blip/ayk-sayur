@@ -10,7 +10,7 @@ const json = (res, status, body) => {
 function verifyAdmin(req){
   const secret=process.env.AYK_ADMIN_SESSION_SECRET;
   if(!secret)return false;
-  const token=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");
+  const token=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
   const parts=token.split(".");
   if(parts.length!==3)return false;
   const expected=Buffer.from(createHmac("sha256",secret).update(parts[0]+"."+parts[1]).digest("base64url"));
