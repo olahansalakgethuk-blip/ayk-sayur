@@ -3345,19 +3345,13 @@ Hapus
       </div>
     `;
 
-    // Ambil ulang daftar langsung dari Supabase saat tab Admin dibuka.
-    if(sbReady){
-      (async()=>{
-        const {data,error}=await sb.from("penjual_keliling")
-          .select("id,nama,whatsapp,username,wilayah,aktif,created_at,cabang_id")
-          .order("id");
-        if(error){
-          console.error("Gagal memuat daftar penjual keliling admin:",error);
-          const box=document.getElementById("adminKelilingSellerList");
-          if(box)box.innerHTML="<p>Gagal memuat daftar penjual. Periksa koneksi atau izin database.</p>";
-          return;
-        }
-        kelilingSellers=data||[];
+    // Daftar akun dan lokasi penjual dibaca dari Neon.
+    (async()=>{
+      try{
+        const response=await fetch("/api/neon-seller-admin",{headers:{"Authorization":"Bearer "+currentAdminToken}});
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca daftar penjual Neon.");
+        kelilingSellers=result.sellers||[];
         localStorage.setItem("aykKelilingSellers",JSON.stringify(kelilingSellers));
         const box=document.getElementById("adminKelilingSellerList");
         if(box)box.innerHTML=kelilingSellers.map(k=>`
@@ -3372,8 +3366,12 @@ Hapus
             <button class="btn light" onclick="toggleKelilingSeller(${k.id})">${k.aktif?"🔴 Nonaktifkan":"🟢 Aktifkan"}</button>
           </div>
         `).join("")||"<p>Belum ada penjual keliling.</p>";
-      })();
-    }
+      }catch(e){
+        console.error("Gagal memuat daftar penjual Neon:",e);
+        const box=document.getElementById("adminKelilingSellerList");
+        if(box)box.innerHTML="<p>Gagal membaca daftar penjual dari Neon: "+e.message+"</p>";
+      }
+    })();
     setTimeout(initAdminKelilingMap,100);
   }else if(which==="report"){
     renderAdminReport(c);
@@ -3417,20 +3415,14 @@ kelilingSellers.forEach(k=>{
 });
   async function updateKelilingMarkers(){
 
-    const {data,error}=await sb
-      .from("lokasi_penjual_keliling")
-      .select("*")
-      .eq("aktif",true);
-
-    if(error){
-      console.error(
-        "Gagal mengambil lokasi penjual:",
-        error
-      );
-      return;
-    }
-
-    (data||[]).forEach(lokasi=>{
+    let lokasiData=[];
+    try{
+      const response=await fetch("/api/neon-seller-admin",{headers:{"Authorization":"Bearer "+currentAdminToken}});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca lokasi Neon.");
+      lokasiData=result.locations||[];
+    }catch(e){console.error("Gagal mengambil lokasi penjual Neon:",e);return;}
+    lokasiData.forEach(lokasi=>{
 
       const lat=Number(lokasi.latitude);
       const lng=Number(lokasi.longitude);
@@ -3664,84 +3656,51 @@ let k=couriers.find(x=>String(x.id)===String(id));
 }
 async function editKelilingSellerWilayah(id){
   const seller=kelilingSellers.find(k=>String(k.id)===String(id));
-  if(!seller){toast("Data penjual tidak ditemukan.");return;}
-  if(!sbReady){toast("Database belum terhubung. Wilayah belum disimpan.");return;}
+  if(!seller)return toast("Data penjual tidak ditemukan.");
   const wilayah=prompt("Masukkan wilayah jual keliling (contoh: Kemiren):",seller.wilayah||"");
   if(wilayah===null)return;
-  const nilai=wilayah.trim();
-  if(!nilai){toast("Wilayah tidak boleh kosong.");return;}
+  const nilai=wilayah.trim();if(!nilai)return toast("Wilayah tidak boleh kosong.");
   try{
-    const {data,error}=await sb.from("penjual_keliling")
-      .update({wilayah:nilai})
-      .eq("id",id)
-      .select("id,wilayah")
-      .single();
-    if(error)throw error;
-    if(!data)throw new Error("Data penjual tidak ditemukan atau tidak memiliki izin untuk diubah.");
-    seller.wilayah=data.wilayah||nilai;
+    const response=await fetch("/api/neon-seller-admin",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentAdminToken},body:JSON.stringify({action:"update",id:Number(id),wilayah:nilai})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw new Error(result.error||"Gagal menyimpan wilayah.");
+    seller.wilayah=result.seller.wilayah;
     localStorage.setItem("aykKelilingSellers",JSON.stringify(kelilingSellers));
     toast("Wilayah berhasil disimpan: "+seller.wilayah);
     adminPage("keliling",document.querySelectorAll(".tab")[4]);
-  }catch(e){
-    console.error("Gagal mengubah wilayah penjual:",e);
-    const detail=[
-      "GAGAL MENYIMPAN WILAYAH",
-      "Pesan: "+(e?.message||"Tidak diketahui"),
-      "Kode: "+(e?.code||"-"),
-      "Detail: "+(e?.details||"-"),
-      "Petunjuk: "+(e?.hint||"-")
-    ].join("\\n");
-    alert(detail);
-    toast("Wilayah belum tersimpan. Lihat pesan kesalahan.");
-  }
+  }catch(e){console.error(e);toast("Wilayah belum tersimpan: "+e.message);}
 }
 async function toggleKelilingSeller(id){
-
-  let k=kelilingSellers.find(
-    x=>String(x.id)===String(id)
-  );
-
-  if(!k)return;
-
-  let status=!k.aktif;
-
+  const k=kelilingSellers.find(x=>String(x.id)===String(id));if(!k)return;
+  const status=!k.aktif;
   try{
-
-    if(sbReady){
-
-      const {error}=await sb.from("penjual_keliling")
-        .update({aktif:status})
-        .eq("id",id);
-
-      if(error)throw error;
-    }
-
-    k.aktif=status;
-
-    localStorage.setItem(
-      "aykKelilingSellers",
-      JSON.stringify(kelilingSellers)
-    );
-
-    toast(
-      status
-      ? "Penjual keliling diaktifkan"
-      : "Penjual keliling dinonaktifkan"
-    );
-
-    adminPage(
-      "keliling",
-      document.querySelectorAll(".tab")[4]
-    );
-
-  }catch(e){
-
-    toast(
-      "Gagal mengubah status penjual keliling: "
-      +e.message
-    );
-
-  }
+    const response=await fetch("/api/neon-seller-admin",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentAdminToken},body:JSON.stringify({action:"toggle",id:Number(id),aktif:status})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw new Error(result.error||"Gagal mengubah status.");
+    k.aktif=status;localStorage.setItem("aykKelilingSellers",JSON.stringify(kelilingSellers));
+    toast(status?"Penjual keliling diaktifkan":"Penjual keliling dinonaktifkan");
+    adminPage("keliling",document.querySelectorAll(".tab")[4]);
+  }catch(e){toast("Gagal mengubah status penjual keliling: "+e.message);}
+}
+async function addKelilingSeller(){
+  const nama=document.getElementById("knmKeliling").value.trim();
+  const whatsapp=document.getElementById("kwaKeliling").value.trim();
+  const username=document.getElementById("kuserKeliling").value.trim();
+  const password=document.getElementById("kpassKeliling").value;
+  const wilayah=document.getElementById("kwilayahKeliling").value.trim();
+  const cabang_id=document.getElementById("kcabangKeliling")?.value||"pusat";
+  if(!nama)return toast("Nama penjual wajib diisi");
+  if(!username)return toast("Username wajib diisi");
+  if(password.length<6)return toast("Password minimal 6 karakter");
+  try{
+    const response=await fetch("/api/neon-seller-admin",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+currentAdminToken},body:JSON.stringify({action:"create",nama,whatsapp,username,password,wilayah,cabang_id})});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membuat akun penjual Neon.");
+    kelilingSellers.push(result.seller);
+    localStorage.setItem("aykKelilingSellers",JSON.stringify(kelilingSellers));
+    toast("Akun penjual berhasil dibuat di Neon");
+    adminPage("keliling",document.querySelectorAll(".tab")[4]);
+  }catch(e){toast("Gagal tambah penjual keliling: "+e.message);}
 }
 async function changeCourierPassword(id){
   let k=couriers.find(x=>String(x.id)===String(id));
