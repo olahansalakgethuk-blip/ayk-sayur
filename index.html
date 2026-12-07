@@ -829,9 +829,10 @@ async function kelilingIncomingOrders(){
   <div class="panel"><h3>🗺️ Peta Lokasi Pesanan</h3><div id="kelilingOrdersMap" style="height:320px;width:100%;border-radius:12px;z-index:1"></div><small>🔴 Titik merah menunjukkan lokasi pembeli.</small></div>
   <div id="kelilingIncomingList"><p>Memuat pesanan...</p></div></div>`;
   try{
-    const {data,error}=await sb.from("pesanan").select("*").eq("penjual_keliling_id",currentKelilingSellerId).order("created_at",{ascending:false});
-    if(error)throw error;
-    const orders=data||[],box=document.getElementById("kelilingIncomingList");if(!box)return;
+    const response=await fetch("/api/keliling-data?kind=orders",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca pesanan Neon.");
+    const orders=result.data||[],box=document.getElementById("kelilingIncomingList");if(!box)return;
     box.innerHTML=orders.length?orders.map(o=>`<div class="panel" id="kelilingOrderCard_${String(o.id).replace(/[^a-zA-Z0-9_-]/g,"")}">
       <b>Pesanan #${o.id}</b><p>${o.nama_pelanggan||"-"} · WA: ${o.whatsapp||"-"}</p>
       <p>📍 ${o.alamat||"-"}</p>${aykKelilingOrderStatusView(o.status)}
@@ -972,36 +973,14 @@ function kelilingStock(){
    loadKelilingStock();
 }
 async function loadKelilingStock(){
-
-  if(!currentKelilingSellerId){
-    toast("Penjual keliling belum login");
-    return;
-  }
-
+  if(!currentKelilingSellerId||!currentKelilingToken){toast("Penjual keliling belum login");return;}
   try{
-
-    const {data,error}=await sb
-      .from("stok_penjual_keliling")
-      .select("*")
-      .eq("penjual_id",currentKelilingSellerId);
-
-    if(error)throw error;
-
-    window.kelilingStockData=data||[];
-
+    const response=await fetch("/api/keliling-data?kind=stock",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca stok Neon.");
+    window.kelilingStockData=result.data||[];
     renderKelilingStock();
-
-  }catch(e){
-
-    toast(
-      "Gagal memuat stok: "
-      +e.message
-    );
-
-    renderKelilingStock();
-
-  }
-
+  }catch(e){toast("Gagal memuat stok: "+e.message);renderKelilingStock();}
 }
 function renderKelilingStock(){
 
@@ -1216,21 +1195,11 @@ function stopLokasiKeliling(){
 async function kelilingTransactions(){
 
   try{
-
-    const {data,error}=await sb
-      .from("stok_penjual_keliling")
-      .select("*")
-      .eq("penjual_id",currentKelilingSellerId);
-
-    if(error)throw error;
-
-    window.kelilingStockData=data||[];
-
-  }catch(e){
-
-    window.kelilingStockData=[];
-
-  }
+    const response=await fetch("/api/keliling-data?kind=stock",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca stok Neon.");
+    window.kelilingStockData=result.data||[];
+  }catch(e){console.warn("Stok penjual Neon:",e);window.kelilingStockData=[];}
 
   document.getElementById("app").innerHTML=`
     <header>
@@ -1385,59 +1354,14 @@ async function kelilingReport(){
     const periode =
   document.getElementById("kelilingReportPeriod")?.value || "today";
 
-let query=sb
-  .from("transaksi_penjual_keliling")
-  .select("*")
-  .eq("penjual_id",currentKelilingSellerId);
-
+const response=await fetch("/api/keliling-data?kind=transactions",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
+const result=await response.json().catch(()=>({}));
+if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca laporan Neon.");
 const sekarang=new Date();
-
-if(periode==="today"){
-
-  const awalHari=new Date();
-  awalHari.setHours(0,0,0,0);
-
-  query=query.gte(
-    "created_at",
-    awalHari.toISOString()
-  );
-
-}
-
-if(periode==="7days"){
-
-  const tujuhHariLalu=new Date();
-  tujuhHariLalu.setDate(
-    sekarang.getDate()-7
-  );
-
-  query=query.gte(
-    "created_at",
-    tujuhHariLalu.toISOString()
-  );
-
-}
-
-if(periode==="month"){
-
-  const awalBulan=new Date(
-    sekarang.getFullYear(),
-    sekarang.getMonth(),
-    1
-  );
-
-  query=query.gte(
-    "created_at",
-    awalBulan.toISOString()
-  );
-
-}
-
-const {data,error}=await query
-  .order("created_at",{ascending:false});
-    if(error)throw error;
-
-    const transaksi=data||[];
+let transaksi=result.data||[];
+if(periode==="today"){const awalHari=new Date();awalHari.setHours(0,0,0,0);transaksi=transaksi.filter(t=>new Date(t.created_at)>=awalHari);}
+if(periode==="7days"){const awal=new Date();awal.setDate(awal.getDate()-7);transaksi=transaksi.filter(t=>new Date(t.created_at)>=awal);}
+if(periode==="month"){const awal=new Date(sekarang.getFullYear(),sekarang.getMonth(),1);transaksi=transaksi.filter(t=>new Date(t.created_at)>=awal);}
 
     const omzet=transaksi.reduce(
       (sum,t)=>sum+Number(t.total||0),
@@ -1581,13 +1505,10 @@ async function renderKelilingTransactions(){
 
   try{
 
-    const {data,error}=await sb
-      .from("transaksi_penjual_keliling")
-      .select("*")
-      .eq("penjual_id",currentKelilingSellerId)
-      .order("created_at",{ascending:false});
-
-    if(error)throw error;
+    const response=await fetch("/api/keliling-data?kind=transactions",{headers:{"Authorization":"Bearer "+currentKelilingToken}});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.ok)throw new Error(result.error||"Gagal membaca transaksi Neon.");
+    const data=result.data||[];
 
     if(!data || !data.length){
 
