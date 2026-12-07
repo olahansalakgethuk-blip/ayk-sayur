@@ -158,7 +158,7 @@ async function loadOnlineData(){
     if(sbReady && role!=="keliling"){
       try{await loadBranches();}catch(e){console.warn("Data cabang lama belum tersedia:",e);}
       try{
-        const {data:kurirData,error:ke}=await sb.from("kurir").select("id,nama,whatsapp,aktif").order("id");
+        const {data:kurirData,error:ke}=await sb.from("kurir").select("*").order("id");
         if(!ke){couriers=kurirData||[];localStorage.setItem("aykCouriers",JSON.stringify(couriers));}
       }catch(e){console.warn("Data kurir masih menunggu migrasi Neon:",e);}
       // Data akun penjual keliling sekarang dibaca langsung dari Neon oleh menu Admin Pusat.
