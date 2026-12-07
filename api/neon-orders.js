@@ -55,6 +55,7 @@ export default async function handler(req,res){
         if(!verifyAdmin(req))return json(res,401,{ok:false,error:"Sesi Admin Pusat tidak valid. Silakan login kembali."});
         const rows=await sql`select p.*,pk.nama as penjual_keliling_nama
           from pesanan p left join penjual_keliling pk on pk.id=p.penjual_keliling_id
+          where p.penjual_keliling_id is null
           order by p.created_at desc limit 200`;
         return json(res,200,{ok:true,orders:rows.map(o=>mapOrder(o))});
       }
