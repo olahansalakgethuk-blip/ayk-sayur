@@ -10,14 +10,29 @@ function verify(req){
   try{const p=JSON.parse(Buffer.from(parts[1],"base64url").toString("utf8"));if(p.aud!=="ayk-keliling"||!p.sub||!Number.isSafeInteger(Number(p.sub))||!Number.isFinite(p.exp)||p.exp<=Math.floor(Date.now()/1000))return null;return p;}catch{return null;}
 }
 export default async function handler(req,res){
-  if(req.method!=="POST"){res.setHeader("Allow","POST");return json(res,405,{ok:false,error:"Method not allowed"});}
+  if(!["GET","POST"].includes(req.method)){res.setHeader("Allow","GET, POST");return json(res,405,{ok:false,error:"Method not allowed"});}
   if(!process.env.DATABASE_URL)return json(res,503,{ok:false,error:"Database Neon belum dikonfigurasi."});
   const seller=verify(req);if(!seller)return json(res,401,{ok:false,error:"Sesi penjual tidak valid atau kedaluwarsa. Silakan login kembali."});
   const sellerId=Number(seller.sub),body=req.body||{},sql=neon(process.env.DATABASE_URL);
   try{
     const active=await sql`select id,cabang_id from penjual_keliling where id=${sellerId} and aktif=true limit 1`;
     if(!active.length)return json(res,403,{ok:false,error:"Akun penjual sudah tidak aktif."});
-    const sellerInfo=active[0],{action,items,latitude,longitude}=body;
+    const sellerInfo=active[0];
+    if(req.method==="GET"){
+      const kind=String(req.query?.kind||"all");
+      if(kind==="stock"){const rows=await sql`select penjual_id,produk_id,stok,harga_jual,harga_modal from stok_penjual_keliling where penjual_id=${sellerId} order by produk_id`;return json(res,200,{ok:true,data:rows});}
+      if(kind==="orders"){const rows=await sql`select id,nama_pelanggan,whatsapp,alamat,latitude,longitude,subtotal,ongkir,zona,total,profit,metode_pembayaran,status,items,created_at from pesanan where penjual_keliling_id=${sellerId} order by created_at desc limit 200`;return json(res,200,{ok:true,data:rows});}
+      if(kind==="transactions"){const rows=await sql`select id,penjual_id,produk_id,jumlah,harga,total,keuntungan,pembayaran,cabang_id,cabang_nama,created_at from transaksi_penjual_keliling where penjual_id=${sellerId} order by created_at desc limit 200`;return json(res,200,{ok:true,data:rows});}
+      if(kind==="reports"){const rows=await sql`select id,tanggal,status,items,total_omzet,total_modal,keuntungan_kotor,keuntungan_bersih,catatan_penjual,created_at from laporan_harian_keliling where penjual_id=${sellerId} order by tanggal desc limit 90`;return json(res,200,{ok:true,data:rows});}
+      const [stock,orders,transactions,reports]=await Promise.all([
+        sql`select penjual_id,produk_id,stok,harga_jual,harga_modal from stok_penjual_keliling where penjual_id=${sellerId} order by produk_id`,
+        sql`select id,nama_pelanggan,whatsapp,alamat,latitude,longitude,subtotal,ongkir,zona,total,profit,metode_pembayaran,status,items,created_at from pesanan where penjual_keliling_id=${sellerId} order by created_at desc limit 200`,
+        sql`select id,produk_id,jumlah,harga,total,keuntungan,pembayaran,cabang_id,cabang_nama,created_at from transaksi_penjual_keliling where penjual_id=${sellerId} order by created_at desc limit 200`,
+        sql`select id,tanggal,status,items,total_omzet,total_modal,keuntungan_kotor,keuntungan_bersih,catatan_penjual,created_at from laporan_harian_keliling where penjual_id=${sellerId} order by tanggal desc limit 90`
+      ]);
+      return json(res,200,{ok:true,stock,orders,transactions,reports});
+    }
+    const {action,items,latitude,longitude}=body;
     if(action==="save-stock"){
       if(!Array.isArray(items)||items.length>300)return json(res,400,{ok:false,error:"Data stok tidak valid."});
       const rows=items.map(x=>({id:Number(x.produk_id),stok:Number(x.stok),harga:Number(x.harga_jual)}));
